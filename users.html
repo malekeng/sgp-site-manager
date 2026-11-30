@@ -225,6 +225,7 @@
 <script src="js/policies.js"></script>
 <script src="js/app.js"></script>
 <script src="js/temp-password.js"></script>
+<script src="js/member-edit.js"></script>
 <script>
 (async function () {
   const auth = await requireAuth('users.html');
@@ -237,6 +238,10 @@
   }
 
   const isOwner = profile.role === 'owner';
+  // the invitation, and the approval of an access request that opens it, are the owner's: invite-user answers 403 to anyone
+  // else. An admin keeps "+ קבלן חדש" (create-contractor takes owners and admins).
+  const canInvite = memberCanInvite(profile.role);
+  if (!canInvite) document.getElementById('inviteBtn').style.display = 'none';
   const roleLabels = { owner: 'בעלים', admin: 'מנהל', site_user: 'משתמש אתר', contractor: 'קבלן' };
   let usersCache = [];
   let sitesCache = [];
@@ -492,7 +497,17 @@
     form.email.value = u.email;
     form.username.value = u.username || '';
     form.full_name.value = u.full_name || '';
-    form.job_title.value = u.job_title || '';
+    // a title the company wrote itself (profile.html, "אחר") has no option in this list: it is added, so that saving
+    // something else keeps it instead of sending an empty title
+    const jobSel = form.job_title;
+    jobSel.querySelectorAll('option[data-custom]').forEach(o => o.remove());
+    const extraTitle = memberJobTitleExtra(Array.from(jobSel.options).map(o => o.value), u.job_title);
+    if (extraTitle) {
+      const opt = document.createElement('option');
+      opt.value = extraTitle; opt.textContent = extraTitle; opt.dataset.custom = '1';
+      jobSel.appendChild(opt);
+    }
+    jobSel.value = u.job_title || '';
 
     // A contractor has no option in this select, so it used to fall back to the first
     // one ("site user") and saving quietly promoted them to full site access.
@@ -539,46 +554,18 @@
       btn.disabled = false;
       return;
     }
-    // profiles holds identity only; role now lives per company in organization_members.
-    const payload = {
-      username: fd.get('username'),
-      full_name: fd.get('full_name') || fd.get('username'),
-      job_title: fd.get('job_title') || null,
-    };
-
-    // .select() + length check: row security hides refusals, so a blocked update would
-    // otherwise look like success.
-    const { data: updated, error } = await sb.from('profiles').update(payload).eq('id', id).select('id');
-    if (error) { showMsg(msgEl, 'שגיאה: ' + error.message, 'error'); btn.disabled = false; return; }
-    if (!updated || !updated.length) {
-      showMsg(msgEl, 'העדכון לא בוצע — אין הרשאה לערוך את המשתמש הזה', 'error'); btn.disabled = false; return;
-    }
-
-    const { data: roleRows, error: roleErr } = await sb.from('organization_members')
-      .update({ role }).eq('organization_id', org.id).eq('user_id', id).select('user_id');
-    if (roleErr) { showMsg(msgEl, 'שגיאה בעדכון התפקיד: ' + roleErr.message, 'error'); btn.disabled = false; return; }
-    if (!roleRows || !roleRows.length) {
-      showMsg(msgEl, 'התפקיד לא עודכן — אין הרשאה, או שזה הבעלים האחרון בחברה', 'error'); btn.disabled = false; return;
-    }
-
-    // Keep the current assignments so a failed insert can be rolled back. Without this,
-    // the delete succeeded and the insert failing left the user with NO sites at all.
-    // Scoped to THIS company's sites so another company's assignments are never touched.
-    const orgSiteIds = sitesCache.map(s => s.id);
-    const { data: prevSites } = await sb.from('profile_sites').select('site_id')
-      .eq('profile_id', id).in('site_id', orgSiteIds);
-    await sb.from('profile_sites').delete().eq('profile_id', id).in('site_id', orgSiteIds);
-    if (role !== 'owner' && siteIds.length) {
-      const { error: sitesErr } = await sb.from('profile_sites').insert(siteIds.map(site_id => ({ profile_id: id, site_id })));
-      if (sitesErr) {
-        if (prevSites && prevSites.length) {
-          await sb.from('profile_sites').insert(prevSites.map(s => ({ profile_id: id, site_id: s.site_id })));
-        }
-        showMsg(msgEl, 'שגיאה בשמירת אתרים: ' + sitesErr.message + ' — שיוך האתרים הקודם שוחזר', 'error');
-        btn.disabled = false;
-        return;
-      }
-    }
+    // One request does all of it (profile, role, this company's sites): all or nothing, and a second save of the same
+    // member waits for this one. These were four separate requests, which two owners could interleave (the sites of both
+    // were kept) and a failure in the middle could split (the page then said the old sites were restored).
+    const { error } = await sb.rpc('save_member', {
+      p_org: org.id, p_user: id,
+      p_username: fd.get('username'),
+      p_full_name: fd.get('full_name') || fd.get('username'),
+      p_job_title: fd.get('job_title') || null,
+      p_role: role,
+      p_site_ids: role === 'owner' ? [] : siteIds,
+    });
+    if (error) { showMsg(msgEl, memberSaveError(error.message), 'error'); btn.disabled = false; return; }
 
     btn.disabled = false;
     toast('המשתמש עודכן', 'success');
@@ -705,11 +692,11 @@
     if (error) { host.innerHTML = `<p style="color:var(--danger);">שגיאה: ${esc(error.message)}</p>`; return; }
     if (!data || !data.length) { host.innerHTML = '<p style="color:var(--steel);">אין בקשות ממתינות</p>'; return; }
 
-    host.innerHTML = `<div class="attach-list">${data.map(r => `
+    host.innerHTML = (canInvite ? '' : '<p style="color:var(--steel);font-size:12.5px;margin-bottom:8px;">אישור בקשה והזמנת משתמשים — בעל החברה בלבד.</p>') + `<div class="attach-list">${data.map(r => `
       <div class="attach-item">
         <span><strong>${esc(r.first_name)} ${esc(r.last_name)}</strong> · ${esc(r.email)} <span style="color:var(--steel);font-size:12px;">· ${esc(fmtDate(r.created_at))}</span></span>
         <span style="display:flex;gap:6px;">
-          <button type="button" class="btn btn-sm btn-primary" data-approve="${r.id}" data-email="${esc(r.email)}" data-name="${esc(r.first_name)} ${esc(r.last_name)}">אישור</button>
+          ${canInvite ? `<button type="button" class="btn btn-sm btn-primary" data-approve="${r.id}" data-email="${esc(r.email)}" data-name="${esc(r.first_name)} ${esc(r.last_name)}">אישור</button>` : ''}
           <button type="button" class="btn btn-sm btn-danger" data-reject="${r.id}">דחייה</button>
         </span>
       </div>

@@ -4,6 +4,11 @@
 
 const COMPANY_EXPORT_JSZIP_URL = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
 const COMPANY_EXPORT_PAGE = 1000;   // PostgREST returns at most this many rows per request
+// every column the signed-in member may read: the link token of a safety form is not among them (database migration
+// 2026-11-30 audit-seven-leads-token-column), so "select *" would be refused
+const COMPANY_EXPORT_SAFETY_COLUMNS = 'id, site_id, contractor_id, status, contractor_name, contractor_reg, site_name, client_name, ' +
+  'site_manager_name, training_date, start_time, end_time, face_to_face, language, translation, topics, instructor_name, ' +
+  'instructor_id_number, instructor_role, instructor_signed_on, instructor_signature, submitted_at, created_by, created_at, updated_by, updated_at';
 const COMPANY_EXPORT_TABLES = [
   { table: 'concrete_pours', label: 'יציקות בטון' },
   { table: 'rebar_deliveries', label: 'משלוחי ברזל' },
@@ -29,14 +34,57 @@ const COMPANY_EXPORT_TABLES = [
   { table: 'quantity_takeoffs', label: 'חישובי כמויות' },
   { table: 'price_quotes', label: 'הצעות מחיר' },
   { table: 'site_notices', label: 'הודעות' },
+  { table: 'safety_trainings', label: 'הדרכות בטיחות', columns: COMPANY_EXPORT_SAFETY_COLUMNS },
+  { table: 'safety_training_attendees', label: 'משתתפי הדרכות בטיחות' },
   { table: 'documents', label: 'מסמכים מצורפים' },
 ];
+// A signature is a PNG kept as text: far over what one Excel cell takes, and no use in a cell. It goes into the ZIP as a
+// picture, and the cell names the file.
+const COMPANY_EXPORT_SIGNATURES = [
+  { table: 'safety_trainings', column: 'instructor_signature', who: 'מדריך', nameColumn: 'instructor_name' },
+  { table: 'safety_training_attendees', column: 'signature', who: 'משתתף', nameColumn: 'full_name' },
+];
+const COMPANY_EXPORT_CELL_MAX = 32000;   // Excel refuses a cell of more than 32,767 characters
 const COMPANY_EXPORT_LABEL = Object.fromEntries(COMPANY_EXPORT_TABLES.map(t => [t.table, t.label]));
 
 function exportCellValue(v) {
   if (v === null || v === undefined) return '';
-  if (typeof v === 'object') return JSON.stringify(v);
-  return v;
+  const out = typeof v === 'object' ? JSON.stringify(v) : v;
+  if (typeof out === 'string' && out.length > COMPANY_EXPORT_CELL_MAX) return out.slice(0, COMPANY_EXPORT_CELL_MAX) + '…[נחתך — ארוך מדי לתא]';
+  return out;
+}
+
+// The signatures of a table's rows become picture files: { rows (the cell holds the file's path), files: [{ path, base64 }] }
+function exportSignatureFiles(table, rows, siteName, used) {
+  const spec = COMPANY_EXPORT_SIGNATURES.find(s => s.table === table);
+  if (!spec) return { rows, files: [] };
+  const files = [];
+  const out = rows.map(r => {
+    const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(r[spec.column] || ''));
+    if (!m) return r;
+    const folder = `קבצים/${exportZipSafe(siteName[r.site_id] || 'ללא אתר')}/חתימות בטיחות`;
+    const name = `${exportZipSafe(r[spec.nameColumn] || spec.who)} (${spec.who}) ${String(r.id).slice(0, 8)}`;
+    let path = `${folder}/${name}.png`;
+    for (let n = 2; used.has(path); n++) path = `${folder}/${name} (${n}).png`;
+    used.add(path);
+    files.push({ path, base64: m[1] });
+    return { ...r, [spec.column]: path };
+  });
+  return { rows: out, files };
+}
+
+// Files a record points to that have no "documents" row: the picture of a rebar element (params.image_path, saved by
+// rebar-orders.js). They are listed like documents, so they are downloaded into the same folders.
+function exportRecordFiles(table, rows) {
+  if (table !== 'rebar_order_items') return [];
+  const seen = new Set(), out = [];
+  for (const r of rows || []) {
+    const p = r.params && typeof r.params === 'object' ? r.params.image_path : null;
+    if (typeof p !== 'string' || !p || seen.has(p)) continue;
+    seen.add(p);
+    out.push({ file_path: p, file_name: p.split('/').pop(), site_id: r.site_id, linked_table: table });
+  }
+  return out;
 }
 
 function exportZipSafe(s) {
@@ -77,7 +125,8 @@ function exportReadme({ orgName, date, counts, fileCount, failed }) {
     `תאריך: ${date}`,
     '',
     'הקובץ "נתונים.xlsx" כולל גיליון לכל נושא, עם כל העמודות כפי שהן נשמרות במערכת.',
-    'התיקייה "קבצים" כוללת את כל המסמכים והתמונות שצורפו, לפי אתר ← נושא.',
+    'התיקייה "קבצים" כוללת את כל המסמכים והתמונות שצורפו, לפי אתר ← נושא, ואת חתימות טפסי הבטיחות כתמונות.',
+    'לא כלולים: דואר נכנס שטרם שויך לרשומה, פניות תמיכה, תמונות פרופיל ולוגו החברה.',
     '',
     'רשומות:',
     ...counts.map(([label, n]) => `  ${label}: ${n}`),
@@ -126,11 +175,17 @@ async function companyExport(org, onProgress = () => {}) {
   counts.push(['משתמשים', memberRows.length]);
 
   let documents = [];
+  const used = new Set(), failed = [];
+  const pictureFiles = [], recordFiles = [];
   for (const t of COMPANY_EXPORT_TABLES) {
     onProgress(`טוען ${t.label}…`);
-    const rows = siteIds.length
-      ? await exportFetchAll((a, b) => sb.from(t.table).select('*').in('site_id', siteIds).order('id').range(a, b))
+    const fetched = siteIds.length
+      ? await exportFetchAll((a, b) => sb.from(t.table).select(t.columns || '*').in('site_id', siteIds).order('id').range(a, b))
       : [];
+    const sig = exportSignatureFiles(t.table, fetched, siteName, used);
+    const rows = sig.rows;
+    pictureFiles.push(...sig.files);
+    recordFiles.push(...exportRecordFiles(t.table, rows));
     addSheet(t.label, rows);
     counts.push([t.label, rows.length]);
     if (t.table === 'documents') documents = rows;
@@ -138,10 +193,12 @@ async function companyExport(org, onProgress = () => {}) {
 
   const zip = new JSZip();
   zip.file('נתונים.xlsx', await wb.xlsx.writeBuffer());
+  for (const f of pictureFiles) zip.file(f.path, f.base64, { base64: true });
 
-  const used = new Set(), failed = [];
   let done = 0;
-  const withPath = documents.filter(d => d.file_path);
+  const documentFiles = documents.filter(d => d.file_path);
+  const listed = new Set(documentFiles.map(d => d.file_path));
+  const withPath = documentFiles.concat(recordFiles.filter(f => !listed.has(f.file_path)));
   for (let i = 0; i < withPath.length; i += 100) {
     const chunk = withPath.slice(i, i + 100);
     const { data: signed, error } = await sb.storage.from('documents').createSignedUrls(chunk.map(d => d.file_path), 600);
@@ -162,7 +219,7 @@ async function companyExport(org, onProgress = () => {}) {
     await Promise.all([worker(), worker(), worker(), worker()]);
   }
 
-  zip.file('קרא אותי.txt', exportReadme({ orgName: org.name, date, counts, fileCount: done - failed.length, failed }));
+  zip.file('קרא אותי.txt', exportReadme({ orgName: org.name, date, counts, fileCount: done - failed.length + pictureFiles.length, failed }));
   onProgress('דוחס…');
   const blob = await zip.generateAsync({ type: 'blob' });
   const a = document.createElement('a');
@@ -170,5 +227,5 @@ async function companyExport(org, onProgress = () => {}) {
   a.download = `TADOK-${org.slug || 'export'}-${date}.zip`;
   document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-  onProgress(`הקובץ ירד: ${counts.reduce((s, [, n]) => s + n, 0)} רשומות, ${done - failed.length} קבצים${failed.length ? `, ${failed.length} קבצים לא ירדו (פירוט בקובץ "קרא אותי")` : ''}.`);
+  onProgress(`הקובץ ירד: ${counts.reduce((s, [, n]) => s + n, 0)} רשומות, ${done - failed.length + pictureFiles.length} קבצים${failed.length ? `, ${failed.length} קבצים לא ירדו (פירוט בקובץ "קרא אותי")` : ''}.`);
 }

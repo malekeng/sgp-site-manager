@@ -683,11 +683,18 @@
     host.querySelectorAll('[data-op-open]').forEach(b => b.addEventListener('click', () => openOpThread(b.dataset.opOpen)));
   }
 
+  let opOpenSeq = 0;
   async function openOpThread(id) {
+    // two openings can overlap (a slow read of the first one finishing after the second): only the latest may draw
+    const seq = ++opOpenSeq;
+    const prevId = opCurrent && opCurrent.id;
     // A request that just left the filtered list (closed while viewing "open") is read directly.
-    opCurrent = supportRows.find(t => t.id === id)
+    const found = supportRows.find(t => t.id === id)
       || (await sb.from('support_tickets').select('*').eq('id', id).maybeSingle()).data;
-    if (!opCurrent) return;
+    if (seq !== opOpenSeq || !found) return;
+    opCurrent = found;
+    // a reply typed (or photos picked) for one request is not carried into another one
+    if (prevId !== id) document.getElementById('opReplyForm').reset();
     document.getElementById('opThreadTitle').textContent = `${opCurrent.subject} — ${opCurrent.status}`;
     document.getElementById('opThreadCtx').innerHTML = supportContextHtml(opCurrent.context);
     document.getElementById('opCloseBtn').hidden = opCurrent.status === 'סגורה';
@@ -698,34 +705,48 @@
     document.getElementById('opThreadBackdrop').classList.add('open');
     try {
       const { messages, fileUrls } = await supportLoadThread(id);
-      host.innerHTML = supportThreadHtml(messages, { viewerIsOperator: true, fileUrls, requesterName: opCurrent.context?.user });
+      if (seq !== opOpenSeq) return;
+      host.innerHTML = supportThreadHtml(messages, { viewerIsOperator: true, fileUrls, requesterName: found.context?.user });
       host.scrollTop = host.scrollHeight;
-      if (opCurrent.operator_has_unread) { await supportMarkSeen(id, true); refreshSupportCounts(user.id); loadSupport(); }
-    } catch (err) { host.innerHTML = `<p style="color:var(--danger);">שגיאה: ${esc(err.message)}</p>`; }
+      if (found.operator_has_unread) { await supportMarkSeen(id, true); refreshSupportCounts(user.id); loadSupport(); }
+    } catch (err) { if (seq === opOpenSeq) host.innerHTML = `<p style="color:var(--danger);">שגיאה: ${esc(err.message)}</p>`; }
   }
 
   document.getElementById('supportFilter').addEventListener('change', loadSupport);
   document.getElementById('opReplyForm').addEventListener('submit', async e => {
     e.preventDefault();
+    const form = e.target;
     const msgEl = document.getElementById('opReplyMsg');
     hideMsg(msgEl);
-    // preparing a camera photo takes a few seconds; a second click must not send twice
-    const btn = e.target.querySelector('[type=submit]');
+    // The request, the text and the pictures are taken NOW. Preparing a camera photo takes a few seconds, and the operator
+    // can close this window and open another request meanwhile: the reply still goes to the request it was written for.
+    const ticket = opCurrent;
+    if (!ticket) return;
+    const body = String(new FormData(form).get('body')).trim();
+    const picked = Array.from(document.getElementById('opReplyFiles').files || []);
+    // a second click must not send twice
+    const btn = form.querySelector('[type=submit]');
     btn.disabled = true;
+    const still = () => !!opCurrent && opCurrent.id === ticket.id;
     try {
-      const files = await supportPrepareFiles(document.getElementById('opReplyFiles').files);
+      const files = await supportPrepareFiles(picked);
       const fileErr = supportCheckFiles(files);
       if (fileErr) throw new Error(fileErr);
-      await supportReply(opCurrent, String(new FormData(e.target).get('body')).trim(), files);
-      e.target.reset(); await loadSupport(); await openOpThread(opCurrent.id);
+      await supportReply(ticket, body, files);
+      if (still()) form.reset();
+      await loadSupport();
+      if (still()) await openOpThread(ticket.id);
     } catch (err) {
-      showMsg(msgEl, 'השליחה נכשלה: ' + err.message, 'error');
-      msgEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const text = 'השליחה נכשלה: ' + err.message;
+      if (still()) { showMsg(msgEl, text, 'error'); msgEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      else toast(`${text} (${ticket.subject})`, 'error');
     }
     btn.disabled = false;
   });
   const opSetStatus = async status => {
-    try { await supportSetStatus(opCurrent.id, status); await loadSupport(); await openOpThread(opCurrent.id); }
+    const id = opCurrent && opCurrent.id;
+    if (!id) return;
+    try { await supportSetStatus(id, status); await loadSupport(); if (opCurrent && opCurrent.id === id) await openOpThread(id); }
     catch (err) { toast('שגיאה: ' + err.message, 'error'); }
   };
   document.getElementById('opCloseBtn').addEventListener('click', () => opSetStatus('סגורה'));

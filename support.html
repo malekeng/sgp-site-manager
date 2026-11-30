@@ -152,10 +152,15 @@
     host.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => openThread(b.dataset.open)));
   }
 
-  let current = null;
+  let current = null, openSeq = 0;
   async function openThread(id) {
-    current = tickets.find(t => t.id === id);
-    if (!current) return;
+    // two openings can overlap: only the latest may draw
+    const seq = ++openSeq;
+    const found = tickets.find(t => t.id === id);
+    if (!found) return;
+    // a reply typed (or photos picked) for one request is not carried into another one
+    if (!current || current.id !== id) document.getElementById('spReplyForm').reset();
+    current = found;
     document.getElementById('spThreadTitle').textContent = current.subject;
     document.getElementById('spThreadMeta').textContent = `${current.category} · ${current.status}`;
     document.getElementById('spClosedNote').hidden = current.status !== 'סגורה';
@@ -166,10 +171,11 @@
     document.getElementById('spThreadBackdrop').classList.add('open');
     try {
       const { messages, fileUrls } = await supportLoadThread(id);
+      if (seq !== openSeq) return;
       host.innerHTML = supportThreadHtml(messages, { viewerIsOperator: false, fileUrls });
       host.scrollTop = host.scrollHeight;
-      if (current.user_has_unread) { await supportMarkSeen(id, false); refreshSupportCounts(me.userId); loadMine(); }
-    } catch (err) { host.innerHTML = `<p style="color:var(--danger);">שגיאה: ${esc(err.message)}</p>`; }
+      if (found.user_has_unread) { await supportMarkSeen(id, false); refreshSupportCounts(me.userId); loadMine(); }
+    } catch (err) { if (seq === openSeq) host.innerHTML = `<p style="color:var(--danger);">שגיאה: ${esc(err.message)}</p>`; }
   }
 
   document.getElementById('spNewForm').addEventListener('submit', async e => {
@@ -203,28 +209,39 @@
 
   document.getElementById('spReplyForm').addEventListener('submit', async e => {
     e.preventDefault();
+    const form = e.target;
     const msgEl = document.getElementById('spReplyMsg');
     hideMsg(msgEl);
+    // The request, the text and the pictures are taken NOW: preparing a photo takes seconds, and another request may be
+    // opened meanwhile. The reply still goes to the request it was written for.
+    const ticket = current;
+    if (!ticket) return;
+    const body = String(new FormData(form).get('body')).trim();
+    const picked = Array.from(document.getElementById('spReplyFiles').files || []);
     const btn = document.getElementById('spReplyBtn');
     btn.disabled = true;
+    const still = () => !!current && current.id === ticket.id;
     try {
-      const files = await supportPrepareFiles(document.getElementById('spReplyFiles').files);
+      const files = await supportPrepareFiles(picked);
       const fileErr = supportCheckFiles(files);
       if (fileErr) throw new Error(fileErr);
-      await supportReply(current, String(new FormData(e.target).get('body')).trim(), files);
-      e.target.reset();
+      await supportReply(ticket, body, files);
+      if (still()) form.reset();
       await loadMine();
-      await openThread(current.id);
+      if (still()) await openThread(ticket.id);
     } catch (err) {
-      showMsg(msgEl, 'השליחה נכשלה: ' + err.message, 'error');
-      msgEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const text = 'השליחה נכשלה: ' + err.message;
+      if (still()) { showMsg(msgEl, text, 'error'); msgEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      else toast(`${text} (${ticket.subject})`, 'error');
     }
     btn.disabled = false;
   });
 
   document.getElementById('spCloseTicketBtn').addEventListener('click', async () => {
     if (!confirm('לסגור את הפנייה?')) return;
-    try { await supportSetStatus(current.id, 'סגורה'); toast('הפנייה נסגרה', 'success'); await loadMine(); await openThread(current.id); }
+    const id = current && current.id;
+    if (!id) return;
+    try { await supportSetStatus(id, 'סגורה'); toast('הפנייה נסגרה', 'success'); await loadMine(); if (current && current.id === id) await openThread(id); }
     catch (err) { toast('שגיאה: ' + err.message, 'error'); }
   });
   const closeModal = () => document.getElementById('spThreadBackdrop').classList.remove('open');

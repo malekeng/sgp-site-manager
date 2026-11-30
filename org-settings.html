@@ -168,8 +168,14 @@
   const form = document.getElementById('orgForm');
   form.name.value = org.name || '';
   // the company's details are read here (the session's company object holds only name and logo)
-  const { data: details } = await sb.from('organizations').select('tax_id, address, phone, email').eq('id', org.id).single();
+  const { data: details, error: detailsErr } = await sb.from('organizations').select('tax_id, address, phone, email').eq('id', org.id).single();
+  // a failed read must not look like empty details: the form would save blanks over the stored ones (2026-11-30, pages1 inspection)
+  const detailsLoaded = !detailsErr && !!details;
   for (const k of ['tax_id', 'address', 'phone', 'email']) form[k].value = (details && details[k]) || '';
+  if (!detailsLoaded) {
+    showMsg(document.getElementById('orgMsg'), 'טעינת פרטי החברה נכשלה, ולכן אי אפשר לשמור כרגע (כדי לא למחוק פרטים שמורים). רעננו את העמוד ונסו שוב.', 'error');
+    document.getElementById('saveOrgBtn').disabled = true;
+  }
   document.getElementById('slugField').value = org.slug || '';
   document.getElementById('contractorLink').textContent =
     `${location.origin}/contractor-login.html?org=${org.slug}`;
@@ -191,6 +197,7 @@
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
+    if (!detailsLoaded) return;
     const msgEl = document.getElementById('orgMsg');
     const btn = document.getElementById('saveOrgBtn');
     hideMsg(msgEl);
