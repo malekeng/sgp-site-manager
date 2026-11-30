@@ -157,8 +157,11 @@ function roRenderActions() {
   } else if (s !== 'draft') {
     b.push(`<button class="btn btn-outline" data-act="pdf">${pdf('PDF')}</button>`);
   }
-  if (['sent', 'partial', 'complete'].includes(s)) b.unshift(`<button class="btn btn-primary" data-act="receive">${ico3d('incoming', 20)} קבלת משלוח</button>`);
-  if (s === 'sent' || s === 'partial') b.splice(1, 0, `<button class="btn btn-outline" data-act="receive-all">${uiIcon('check')} התקבלה כל ההזמנה</button>`);
+  // a saved draft that was sent another way (WhatsApp, a PDF saved earlier) can still receive: the button marks it
+  // sent first (2026-11-30, the owner: "no way to record that an order arrived")
+  const draftReceive = s === 'draft' && mine && o.id;
+  if (['sent', 'partial', 'complete'].includes(s) || draftReceive) b.unshift(`<button class="btn btn-primary" data-act="receive">${ico3d('incoming', 20)} קבלת משלוח</button>`);
+  if (s === 'sent' || s === 'partial' || draftReceive) b.splice(1, 0, `<button class="btn btn-outline" data-act="receive-all">${uiIcon('check')} התקבלה כל ההזמנה</button>`);
   if (mine && s === 'sent' && !state.receipts.length) b.push(`<button class="btn btn-outline" data-act="reopen">${uiIcon('lock-open')} פתח לעריכה</button>`);
   if (mine && (s === 'sent' || s === 'partial')) b.push(`<button class="btn btn-outline" data-act="close">${uiIcon('lock')} סגור הזמנה</button>`);
   if (o.id) b.push(`<button class="btn btn-outline" data-act="dup">${uiIcon('copy')} שכפול</button>`);
@@ -359,6 +362,19 @@ async function roConfirmClose() {
   }
 }
 
+// An order still a draft is marked sent before an arrival is recorded (after a question, once it is saved).
+// True when the order is sent now (or already was) and the arrival can go on.
+async function roEnsureSent() {
+  const o = state.order;
+  if (!o || o.status !== 'draft') return true;
+  if (!o.id) { toast('שמרו את ההזמנה לפני שרושמים קבלה', 'error'); return false; }
+  if (!roMine()) { toast('רק מי שרשם את ההזמנה או מנהל הפרויקט יכולים לסמן אותה כנשלחה', 'error'); return false; }
+  if (!state.items.length) { toast(rebarDbError({ message: 'rebar_order_needs_items' }), 'error'); return false; }
+  if (!confirm('ההזמנה עדיין טיוטה. לסמן אותה כנשלחה לספק (בלי להפיק PDF) ולרשום את הקבלה?\n\nאחרי שנרשמת קבלה אי אפשר לערוך את שורות ההזמנה.')) return false;
+  if (state.dirty && !(await saveOrder())) return false;
+  return await roSetStatus({ status: 'sent' }, 'ההזמנה סומנה כנשלחה');
+}
+
 async function roAction(act) {
   if (act === 'save') return saveOrder();
   if (act === 'back') return roBackToRebar();
@@ -369,8 +385,8 @@ async function roAction(act) {
     if (!confirm(RO_REOPEN_Q)) return;
     return roSetStatus({ status: 'draft' }, 'ההזמנה חזרה לטיוטה');
   }
-  if (act === 'receive') return roOpenReceiptDialog();
-  if (act === 'receive-all') return roReceiveAll();
+  if (act === 'receive') { if (await roEnsureSent()) roOpenReceiptDialog(); return; }
+  if (act === 'receive-all') { if (await roEnsureSent()) await roReceiveAll(); return; }
   if (act === 'issue') {
     if (typeof rebarIssue === 'function') return rebarIssue();
     return toast('הפקת PDF אינה זמינה כרגע', 'error');
@@ -1993,7 +2009,8 @@ function roReceiptEvents() {
     // the receive buttons of the ברזל page; the address then shows the order, so a reload does not repeat it
     if ((route.mode === 'receive' || route.mode === 'receive_all') && state.order && state.order.id === route.id) {
       history.replaceState(null, '', '#o=' + route.id);
-      if (!['sent', 'partial'].includes(state.order.status)) toast('ההזמנה הזו כבר התקבלה במלואה או נסגרה');
+      if (state.order.status === 'draft') toast('ההזמנה עדיין טיוטה — לחצו "קבלת משלוח" בתוך ההזמנה כדי לסמן אותה כנשלחה ולרשום קבלה');
+      else if (!['sent', 'partial'].includes(state.order.status)) toast('ההזמנה הזו כבר התקבלה במלואה או נסגרה');
       else if (route.mode === 'receive') roOpenReceiptDialog();
       else await roReceiveAll();
     }

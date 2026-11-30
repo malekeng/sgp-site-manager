@@ -217,8 +217,11 @@ function poRenderActions() {
     b.push(`<button class="btn btn-outline" data-act="issue">${pdf('הפק PDF וסמן כנשלחה')}</button>`);
   }
   if (o.id) b.push(`<button class="btn btn-outline" data-act="pdf">${pdf(s === 'draft' ? 'PDF טיוטה' : 'PDF')}</button>`);
-  if (canWrite && ['sent', 'partial', 'complete'].includes(s)) b.unshift(`<button class="btn btn-primary" data-act="receive">${ico3d('incoming', 20)} קבלת משלוח</button>`);
-  if (canWrite && (s === 'sent' || s === 'partial')) b.splice(1, 0, `<button class="btn btn-outline" data-act="receive-all">${uiIcon('check')} התקבלה כל ההזמנה</button>`);
+  // a saved draft that was sent another way (WhatsApp, a PDF saved earlier) can still receive: the button marks it
+  // sent first (2026-11-30, the owner: "no way to record that an order arrived")
+  const draftReceive = s === 'draft' && mine && o.id;
+  if (canWrite && (['sent', 'partial', 'complete'].includes(s) || draftReceive)) b.unshift(`<button class="btn btn-primary" data-act="receive">${ico3d('incoming', 20)} קבלת משלוח</button>`);
+  if (canWrite && (s === 'sent' || s === 'partial' || draftReceive)) b.splice(1, 0, `<button class="btn btn-outline" data-act="receive-all">${uiIcon('check')} התקבלה כל ההזמנה</button>`);
   if (mine && s === 'sent' && !state.receipts.length) b.push(`<button class="btn btn-outline" data-act="reopen">${uiIcon('lock-open')} פתח לעריכה</button>`);
   if (mine && (s === 'sent' || s === 'partial')) b.push(`<button class="btn btn-outline" data-act="close">${uiIcon('lock')} סגור הזמנה</button>`);
   if (canWrite && o.id) b.push(`<button class="btn btn-outline" data-act="dup">${uiIcon('copy')} שכפול</button>`);
@@ -509,6 +512,21 @@ async function poIssue() {
   }
 }
 
+// An order still a draft is marked sent before an arrival is recorded (after a question, once it is saved).
+// True when the order is sent now (or already was) and the arrival can go on.
+async function poEnsureSent() {
+  const o = state.order;
+  if (!o || o.status !== 'draft') return true;
+  if (!o.id) { toast('שמרו את ההזמנה לפני שרושמים קבלה', 'error'); return false; }
+  if (!poMine()) { toast('רק מי שרשם את ההזמנה או מנהל הפרויקט יכולים לסמן אותה כנשלחה', 'error'); return false; }
+  poReadHeader();
+  if (!state.items.some(it => !poLineBlank(it))) { toast(poDbError({ message: 'purchase_order_needs_items' }), 'error'); return false; }
+  if (!state.order.supplier) { toast(poDbError({ message: 'purchase_order_needs_supplier' }), 'error'); return false; }
+  if (!confirm('ההזמנה עדיין טיוטה. לסמן אותה כנשלחה לספק (בלי להפיק PDF) ולרשום את הקבלה?\n\nאחרי שנרשמת קבלה אי אפשר לערוך את שורות ההזמנה.')) return false;
+  if (state.dirty && !(await poSave())) return false;
+  return await poSetStatus({ status: 'sent' }, 'ההזמנה סומנה כנשלחה');
+}
+
 async function poAction(act) {
   if (act === 'save') return poSave();
   if (act === 'issue') return poIssue();
@@ -529,8 +547,8 @@ async function poAction(act) {
     if (!confirm(PO_REOPEN_Q)) return;
     return poSetStatus({ status: 'draft' }, 'ההזמנה חזרה לטיוטה');
   }
-  if (act === 'receive') return poOpenReceiptDialog();
-  if (act === 'receive-all') return poReceiveAll();
+  if (act === 'receive') { if (await poEnsureSent()) poOpenReceiptDialog(); return; }
+  if (act === 'receive-all') { if (await poEnsureSent()) await poReceiveAll(); return; }
 }
 
 // ===== receiving =====
