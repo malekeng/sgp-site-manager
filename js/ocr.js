@@ -199,7 +199,9 @@ async function sgpReadDocument(file, { onProgress = () => {} } = {}) {
   let totalPages = 1;
   if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
     onProgress('פותח את הקובץ...');
-    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    // isEvalSupported off (2026-11-30, security audit): pdf.js 3.11 compiles font data with eval by default, and the
+    // PDF may come from another member or an approved sender (the inbox reads them without a click)
+    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
     totalPages = pdf.numPages;
     const n = Math.min(totalPages, SGP_OCR_MAX_PAGES);
     for (let i = 1; i <= n; i++) {

@@ -319,15 +319,15 @@ function sgpInsightsHtml(ins, table) {
     const rows = f.labs.flatMap(l => (l.samples || []).map(s => ({ ...s, lab: l.lab_no, age: l.ages && l.ages.length ? Math.max(...l.ages) : null })));
     parts.push(`<details class="di-more"><summary>הדגימות לפי דוח המעבדה (${rows.length})</summary><div class="table-wrap"><table class="di-table">
       <thead><tr><th>דוח</th><th>גיל</th><th>דגימה</th><th>שעת נטילה</th><th>ערבל</th><th>תעודה</th><th>מגפ"ס</th></tr></thead>
-      <tbody>${rows.map(s => `<tr><td>${esc(s.lab || '—')}</td><td>${s.age ? s.age + ' י' : '—'}</td><td>${s.no ?? '—'}</td><td>${esc(s.time)}</td>
-        <td>${esc(s.truck)}</td><td>${esc(s.note)}</td><td>${(s.mpa || []).map(v => fmtNum(v, 1)).join(' / ') || '—'}</td></tr>`).join('')}</tbody>
+      <tbody>${rows.map(s => `<tr><td>${esc(s.lab || '—')}</td><td>${s.age ? esc(s.age) + ' י' : '—'}</td><td>${esc(s.no ?? '—')}</td><td>${esc(s.time)}</td>
+        <td>${esc(s.truck)}</td><td>${esc(s.note)}</td><td>${(s.mpa || []).map(v => esc(fmtNum(v, 1))).join(' / ') || '—'}</td></tr>`).join('')}</tbody>
     </table></div></details>`);
   }
   if (table === 'rebar_deliveries' && f.notes && f.notes.length) {
     parts.push(`<details class="di-more"><summary>התעודות (${f.notes.length})</summary><div class="table-wrap"><table class="di-table">
       <thead><tr><th>תעודה</th><th>תאריך</th><th>הזמנה</th><th>ק"ג</th><th>קטרים</th></tr></thead>
       <tbody>${f.notes.map(n => `<tr><td>${esc((n.notes || []).join(', ') || '—')}</td><td>${esc(n.date ? fmtDate(n.date) : '—')}</td>
-        <td>${esc((n.orders || []).join(', ') || '—')}</td><td>${n.total_kg != null ? fmtNum(n.total_kg, 0) : '—'}</td><td>${esc(n.diameters || '—')}</td></tr>`).join('')}</tbody>
+        <td>${esc((n.orders || []).join(', ') || '—')}</td><td>${n.total_kg != null ? esc(fmtNum(n.total_kg, 0)) : '—'}</td><td>${esc(n.diameters || '—')}</td></tr>`).join('')}</tbody>
     </table></div></details>`);
   }
   if (table === 'prestressed_slabs' && f.track && f.track.length) {
