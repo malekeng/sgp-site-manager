@@ -399,10 +399,10 @@ async function rebarDownloadPdf() {
 async function rebarIssue() {
   if (!state.items.length) { toast('אי אפשר לשלוח הזמנה בלי שורות', 'error'); return; }
   if (!(await saveOrder())) return;
-  const { user, site } = state.ctx, order = state.order;
+  const { user, site } = state.ctx, order = state.order, version = state.loadedUpdatedAt;
   try {
     toast('מפיק PDF…');
-    const blob = await rebarExportPdf({ order, items: state.items, site, company: state.company });
+    const blob = await rebarExportPdf({ order, items: state.items.map(it => ({ ...it })), site, company: state.company });
     const name = rebarPdfName(order);
     const path = `${site.id}/rebar_orders/${order.id}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.pdf`;
     const { error: upErr } = await sb.storage.from('documents').upload(path, blob, { contentType: 'application/pdf' });
@@ -416,13 +416,14 @@ async function rebarIssue() {
       await sb.storage.from('documents').remove([path]);
       throw dbErr;
     }
-    // the editor stays usable while the PDF is made: if it now shows another order, this one is not marked
-    // (2026-11-24, audit REV2-005) — the copy is kept with the order; the user opens it and issues again
-    if (!state.order || state.order.id !== order.id) {
-      toast('עברתם להזמנה אחרת לפני שהפקת ה-PDF הסתיימה — ההזמנה לא סומנה כנשלחה. פתחו אותה והפיקו שוב.', 'error');
+    // the editor stays usable while the PDF is made: if it now shows another order (2026-11-24, REV2-005), or the same
+    // order was edited or saved again (2026-11-30, REV3-003), this copy is not what the order says now, so the order is
+    // not marked — the copy is kept with the order; the user checks it and issues again
+    if (!state.order || state.order.id !== order.id || state.loadedUpdatedAt !== version || state.dirty) {
+      toast('ההזמנה שונתה או הוחלפה לפני שהפקת ה-PDF הסתיימה — היא לא סומנה כנשלחה. בדקו אותה והפיקו שוב.', 'error');
       return;
     }
-    if (!(await roSetStatus({ status: 'sent' }, 'ההזמנה סומנה כנשלחה — העותק נשמר במסמכי ההזמנה'))) return;
+    if (!(await roSetStatus({ status: 'sent' }, 'ההזמנה סומנה כנשלחה — העותק נשמר במסמכי ההזמנה', { id: order.id, version }))) return;
     await rebarShareOrDownload(blob, name);
   } catch (err) {
     console.error(err);

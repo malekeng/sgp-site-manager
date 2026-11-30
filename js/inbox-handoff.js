@@ -28,8 +28,17 @@ async function inboxHandoff({ onFile }) {
   history.replaceState(null, '', location.pathname + location.search);
   for (let i = 0; i < 100 && !window.sgpCrud; i++) await new Promise(r => setTimeout(r, 100));
   if (!window.sgpCrud) return;
-  const { data: row } = await sb.from('inbox_files').select('id, file_name, mime_type, status, extracted').eq('id', m[1]).maybeSingle();
+  const { data: row } = await sb.from('inbox_files').select('id, file_name, mime_type, status, extracted, site_id, org_id').eq('id', m[1]).maybeSingle();
   if (!row || !['new', 'read'].includes(row.status)) { toast('הקובץ מ"דואר נכנס" לא נמצא, או שכבר טופל', 'error'); return; }
+  // 2026-11-30 (Codex DOCS-03): the record is made on the file's own site and company, never on whichever is selected
+  const here = window.sgpCrud.site;
+  if (here && here.organization_id && row.org_id && row.org_id !== here.organization_id) {
+    toast('הקובץ שייך לחברה אחרת — עברו לחברה שלו ופתחו אותו משם', 'error'); return;
+  }
+  if (here && row.site_id && row.site_id !== here.id) {
+    toast('הקובץ הגיע לאתר אחר מהאתר שנבחר כעת — עברו לאתר שלו ופתחו שוב "רשומה חדשה"', 'error'); return;
+  }
+  if (here && !row.site_id && !confirm(`הקובץ לא משויך לאתר. ליצור את הרשומה באתר "${here.name || ''}"?`)) return;
   try {
     const file = await inboxFetchFile(row);
     window.sgpCrud.openModal(null);

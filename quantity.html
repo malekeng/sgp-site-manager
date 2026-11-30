@@ -25,6 +25,7 @@
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script src="js/ocr.js"></script>
+<script src="js/boq-parse.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="js/pdf-report.js"></script>
@@ -32,7 +33,8 @@
 <style>
 .ocr-progress { display: none; align-items: center; gap: 10px; margin-bottom: 16px; font-size: 13px; color: var(--steel); }
 .ocr-progress.show { display: flex; }
-.ocr-preview-row { display: grid; grid-template-columns: 1fr 100px 32px; gap: 8px; align-items: center; margin-bottom: 6px; }
+.ocr-preview-row { display: grid; grid-template-columns: 1fr 100px 150px 32px; gap: 8px; align-items: center; margin-bottom: 6px; }
+.ocr-preview-row .muted { grid-column: 1 / -1; }
 .ocr-preview-row input { padding: 8px 10px; border: 2px solid var(--border); border-radius: var(--radius-sm); }
 .calc-preview {
   margin-top: 14px; padding: 14px 16px;
@@ -276,11 +278,16 @@
     return m[1] + String(Number(m[2]) + step).padStart(m[2].length, '0');
   }
   let editingItemId = null;
+  let editingItemUpdatedAt = null;
+  let editingSheetUpdatedAt = null;
+  // 2026-11-30 (Codex DOCS-08): an edit saves only over the version it was opened at; a newer one means someone else saved meanwhile
+  const atVersion = (query, loaded) => loaded ? query.eq('updated_at', loaded) : query.is('updated_at', null);
   let sheetsCache = [];
   let editingSheetId = null;
 
   function openSheetModal(sheet) {
     editingSheetId = sheet ? sheet.id : null;
+    editingSheetUpdatedAt = sheet ? sheet.updated_at : null;
     const form = document.getElementById('sheetForm');
     form.reset();
     hideMsg(document.getElementById('sheetFormMsg'));
@@ -350,8 +357,13 @@
     Object.keys(payload).forEach(k => { if (payload[k] === '') payload[k] = null; });
 
     if (editingSheetId) {
-      const { error } = await sb.from('quantity_sheets').update(payload).eq('id', editingSheetId);
+      const { data: upd, error } = await atVersion(sb.from('quantity_sheets').update({ ...payload, updated_at: new Date().toISOString(), updated_by: user.id }).eq('id', editingSheetId), editingSheetUpdatedAt).select('id');
       if (error) { showMsg(document.getElementById('sheetFormMsg'), 'שגיאה: ' + error.message, 'error'); return; }
+      if (!upd || !upd.length) {
+        showMsg(document.getElementById('sheetFormMsg'), 'הגיליון שונה במקביל על ידי מישהו אחר. הרשימה רועננה — פתחו אותו שוב ובצעו את השינוי.', 'error');
+        await loadSheets();
+        return;
+      }
       toast('הגיליון עודכן', 'success');
       document.getElementById('sheetModalBackdrop').classList.remove('open');
       await loadSheets();
@@ -402,22 +414,6 @@
     ocrInput.value = '';
   });
 
-  // Heuristic: a BOQ line typically ends with a quantity number (with optional decimal).
-  // Everything before that number is treated as the item description.
-  function parseBoqLines(text) {
-    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
-    const rows = [];
-    for (const line of lines) {
-      const match = line.match(/^(.{3,}?)[\s.:\-]*(\d+(?:[.,]\d+)?)\s*(?:מ["']?ק|מ["']?ר|יח['"]?|ק["']?ג|מטר|טון)?$/);
-      if (match) {
-        const desc = match[1].trim();
-        const qty = parseFloat(match[2].replace(',', '.'));
-        if (desc.length >= 3 && !isNaN(qty) && qty > 0) rows.push({ description: desc, qty });
-      }
-    }
-    return rows;
-  }
-
   function renderOcrPreview() {
     const wrap = document.getElementById('ocrPreviewWrap');
     const list = document.getElementById('ocrPreviewList');
@@ -427,10 +423,15 @@
       <div class="ocr-preview-row">
         <input type="text" value="${esc(r.description)}" data-field="description" data-i="${i}">
         <input type="number" step="0.01" value="${r.qty}" data-field="qty" data-i="${i}">
+        <select data-field="calc_type" data-i="${i}" aria-label="סוג כמות">
+          <option value="">בחרו סוג…</option>
+          ${Object.entries(CALC_TYPES).map(([k, t]) => `<option value="${k}"${r.calc_type === k ? ' selected' : ''}>${esc(t.short)} (${esc(t.unit)})</option>`).join('')}
+        </select>
+        ${r.note ? `<span class="muted" style="font-size:12px">${esc(r.note)}</span>` : ''}
         <button type="button" class="icon-btn danger" data-remove-row="${i}" title="הסרה" aria-label="הסרה">${uiIcon('x')}</button>
       </div>
     `).join('');
-    list.querySelectorAll('input').forEach(inp => {
+    list.querySelectorAll('input, select').forEach(inp => {
       inp.addEventListener('input', () => {
         const i = Number(inp.dataset.i);
         const field = inp.dataset.field;
@@ -446,7 +447,7 @@
   }
 
   document.getElementById('ocrAddRowBtn').addEventListener('click', () => {
-    ocrRows.push({ description: '', qty: 1 });
+    ocrRows.push({ description: '', qty: 1, unit: '', calc_type: '' });
     renderOcrPreview();
   });
 
@@ -477,6 +478,7 @@
     const msgEl = document.getElementById('ocrFormMsg');
     hideMsg(msgEl);
     if (!ocrRows.length) { showMsg(msgEl, 'אין שורות לייבוא', 'error'); return; }
+    if (ocrRows.some(r => !r.calc_type)) { showMsg(msgEl, 'בחרו סוג כמות (נפח, שטח, אורך, יחידות או משקל) לכל שורה', 'error'); return; }
 
     const btn = document.getElementById('ocrImportBtn');
     btn.disabled = true;
@@ -497,6 +499,7 @@
         site_id: site.id,
         item_no: String(i + 1),
         description: r.description,
+        calc_type: r.calc_type,
         multiplier: r.qty,
         sort_order: i,
       }));
@@ -625,6 +628,7 @@
 
   function openItemModal(item) {
     editingItemId = item ? item.id : null;
+    editingItemUpdatedAt = item ? item.updated_at : null;
     const form = document.getElementById('itemForm');
     form.reset();
     hideMsg(document.getElementById('itemFormMsg'));
@@ -724,8 +728,13 @@
       return;
     }
     if (editingItemId) {
-      const { error } = await sb.from('quantity_items').update(payload).eq('id', editingItemId);
+      const { data: upd, error } = await atVersion(sb.from('quantity_items').update({ ...payload, updated_at: new Date().toISOString(), updated_by: user.id }).eq('id', editingItemId), editingItemUpdatedAt).select('id');
       if (error) { showMsg(document.getElementById('itemFormMsg'), 'שגיאה: ' + error.message, 'error'); return; }
+      if (!upd || !upd.length) {
+        showMsg(document.getElementById('itemFormMsg'), 'השורה שונתה במקביל על ידי מישהו אחר. הרשימה רועננה — פתחו אותה שוב ובצעו את השינוי.', 'error');
+        loadItems();
+        return;
+      }
       toast('השורה עודכנה', 'success');
     } else {
       payload.sheet_id = currentSheet.id;

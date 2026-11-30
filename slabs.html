@@ -166,9 +166,12 @@ ocrInput.addEventListener('change', () => {
 
 let lastOcrFile = null;
 let lastOcrExtracted = null;   // what the scan zone read, stored with the file when it is attached
+let ocrGen = 0;   // 2026-11-30 (Codex DOCS-12): only the scan started last may fill the form or offer its file
 
 async function handleOcrFile(file) {
+  const gen = ++ocrGen;
   lastOcrFile = file;
+  lastOcrExtracted = null;
   document.getElementById('ocrAttachChoice').style.display = 'none';
   document.getElementById('ocrRawWrap').style.display = 'none';
   ocrProgress.classList.add('show');
@@ -176,7 +179,9 @@ async function handleOcrFile(file) {
   try {
     // the supplier's Excel order (2026-11-17): what the order says, never a delivery's date or note
     if (/\.xlsx$/i.test(file.name)) {
-      lastOcrExtracted = await sgpExtractFile(file);
+      const ex = await sgpExtractFile(file);
+      if (gen !== ocrGen) return false;
+      lastOcrExtracted = ex;
       const fill = sgpSlabOrderFill(lastOcrExtracted);
       const form = document.getElementById('recordForm');
       for (const [k, v] of Object.entries(fill)) {
@@ -187,9 +192,10 @@ async function handleOcrFile(file) {
       toast(o ? `הזמנה ${o.order_no ?? ''}: ${o.units} לוח"דים, כ-${fmtNum(o.total_m2, 1)} מ"ר — בדקו ותקנו לפני שמירה`
         : 'הקובץ לא זוהה כהזמנת לוח"דים — מלאו ידנית', o ? 'success' : 'error');
       document.getElementById('ocrAttachChoice').style.display = 'block';
-      return;
+      return true;
     }
-    const doc = await sgpReadDocument(file, { onProgress: t => { ocrProgressText.textContent = t; } });
+    const doc = await sgpReadDocument(file, { onProgress: t => { if (gen === ocrGen) ocrProgressText.textContent = t; } });
+    if (gen !== ocrGen) return false;
     lastOcrExtracted = sgpExtract(doc, file.name);
     document.getElementById('ocrRawText').textContent = sgpDocumentRawText(doc);
     document.getElementById('ocrRawWrap').style.display = 'block';
@@ -212,11 +218,21 @@ async function handleOcrFile(file) {
     document.getElementById('ocrAttachChoice').style.display = 'block';
   } catch (err) {
     console.error(err);
-    toast('שגיאה בזיהוי הטקסט: ' + err.message, 'error');
+    if (gen === ocrGen) toast('שגיאה בזיהוי הטקסט: ' + err.message, 'error');
   } finally {
-    ocrProgress.classList.remove('show');
+    if (gen === ocrGen) ocrProgress.classList.remove('show');
   }
+  return gen === ocrGen;
 }
+
+// the record form was closed: a scan still running or a file still offered belongs to nobody now
+document.addEventListener('sgp:modal-closed', () => {
+  ocrGen++;
+  lastOcrFile = null;
+  lastOcrExtracted = null;
+  document.getElementById('ocrAttachChoice').style.display = 'none';
+  ocrProgress.classList.remove('show');
+});
 
 function attachOcrFileAs(docType) {
   if (!lastOcrFile) return;
@@ -239,7 +255,7 @@ document.getElementById('ocrAttachSkip').addEventListener('click', () => {
 });
 
 // "רשומה חדשה" from "דואר נכנס" (2026-11-04): #inbox=<file> opens "הוספה" with the file read in
-inboxHandoff({ onFile: async (file, row) => { await handleOcrFile(file); attachOcrFileAs(inboxTarget(row.extracted && row.extracted.kind, false).docType); } });
+inboxHandoff({ onFile: async (file, row) => { if (await handleOcrFile(file)) attachOcrFileAs(inboxTarget(row.extracted && row.extracted.kind, false).docType); } });
 </script>
 </body>
 </html>

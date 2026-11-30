@@ -221,15 +221,19 @@ ocrInput.addEventListener('change', () => {
 
 let lastOcrFile = null;
 let lastOcrExtracted = null;   // what the scan zone read, stored with the file when it is attached
+let ocrGen = 0;   // 2026-11-30 (Codex DOCS-12): only the scan started last may fill the form or offer its file
 
 async function handleOcrFile(file) {
+  const gen = ++ocrGen;
   lastOcrFile = file;
+  lastOcrExtracted = null;
   document.getElementById('ocrRawWrap').style.display = 'none';
   document.getElementById('ocrAttachChoice').style.display = 'none';
   ocrProgress.classList.add('show');
   ocrProgressText.textContent = 'טוען קובץ...';
   try {
-    const doc = await sgpReadDocument(file, { onProgress: t => { ocrProgressText.textContent = t; } });
+    const doc = await sgpReadDocument(file, { onProgress: t => { if (gen === ocrGen) ocrProgressText.textContent = t; } });
+    if (gen !== ocrGen) return false;
     lastOcrExtracted = sgpExtract(doc, file.name);
     document.getElementById('ocrRawText').textContent = sgpDocumentRawText(doc);
     document.getElementById('ocrRawWrap').style.display = 'block';
@@ -252,11 +256,21 @@ async function handleOcrFile(file) {
     document.getElementById('ocrAttachChoice').style.display = 'block';
   } catch (err) {
     console.error(err);
-    toast('שגיאה בזיהוי הטקסט: ' + err.message, 'error');
+    if (gen === ocrGen) toast('שגיאה בזיהוי הטקסט: ' + err.message, 'error');
   } finally {
-    ocrProgress.classList.remove('show');
+    if (gen === ocrGen) ocrProgress.classList.remove('show');
   }
+  return gen === ocrGen;
 }
+
+// the record form was closed: a scan still running or a file still offered belongs to nobody now
+document.addEventListener('sgp:modal-closed', () => {
+  ocrGen++;
+  lastOcrFile = null;
+  lastOcrExtracted = null;
+  document.getElementById('ocrAttachChoice').style.display = 'none';
+  ocrProgress.classList.remove('show');
+});
 
 function attachOcrFileAs(docType) {
   if (!lastOcrFile) return;
@@ -345,7 +359,7 @@ document.getElementById('draftsBody').addEventListener('click', e => {
 })();
 
 // "רשומה חדשה" from "דואר נכנס" (2026-11-04): #inbox=<file> opens "הוספה" with the file read in
-inboxHandoff({ onFile: async (file, row) => { await handleOcrFile(file); attachOcrFileAs(inboxTarget(row.extracted && row.extracted.kind, false).docType); } });
+inboxHandoff({ onFile: async (file, row) => { if (await handleOcrFile(file)) attachOcrFileAs(inboxTarget(row.extracted && row.extracted.kind, false).docType); } });
 </script>
 </body>
 </html>

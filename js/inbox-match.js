@@ -62,7 +62,9 @@ function sgpInboxSuggestLab(ex, pours) {
 }
 
 function sgpInboxSuggestConcreteNote(ex, pours) {
-  const notes = [...new Set((ex.trucks || []).map(t => t.note).filter(Boolean))];
+  // the extracted notes are read the way the stored ones are (their digits), or "SH26002917" never matches itself
+  // (2026-11-30, Codex DOCS-14)
+  const notes = [...new Set((ex.trucks || []).map(t => t.note).filter(Boolean).flatMap(sgpInboxNoteList))];
   const hits = pours.filter(p => sgpInboxNoteList(p.delivery_note_number).some(n => notes.includes(n)));
   if (hits.length === 1) return sgpInboxStrong('concrete_pours', hits[0], 'strong', 'מספר התעודה רשום ביציקה הזאת');
   if (hits.length > 1) return sgpInboxOptions('concrete_pours', hits, 'מספר התעודה רשום בכמה יציקות');
@@ -70,7 +72,7 @@ function sgpInboxSuggestConcreteNote(ex, pours) {
 }
 
 function sgpInboxSuggestRebarNote(ex, rows) {
-  const orders = ex.orders || [], notes = ex.notes || [];
+  const orders = ex.orders || [], notes = (ex.notes || []).flatMap(sgpInboxNoteList);
   const hits = rows.filter(r => orders.includes(sgpOrderKeyFromName(r.plan_ref))
     || sgpInboxNoteList(r.delivery_note_number).some(n => notes.includes(n)));
   if (hits.length === 1) {

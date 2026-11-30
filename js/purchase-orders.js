@@ -171,10 +171,13 @@ async function poNewOrder() {
 }
 
 async function poCopyOrder() {
-  const source = state.order;
+  // 2026-11-30 (Codex REV3-001): the order AND its lines are taken now; if the editor shows something else when the
+  // number comes back, nothing is installed over it
+  const at = state.order, source = at, sourceItems = state.items.filter(it => !poLineBlank(it));
   let no;
   try { no = await poFreshNo(); } catch (err) { toast(err.message, 'error'); return; }
-  const copy = poDuplicate(source, state.items.filter(it => !poLineBlank(it)), no);
+  if (state.order !== at) { toast('עברתם להזמנה אחרת בזמן שהעותק הוכן — העתקה בוטלה. לחצו שוב "העתק".', 'error'); return; }
+  const copy = poDuplicate(source, sourceItems, no);
   copy.order.order_date = poToday();
   copy.order.required_date = null;
   Object.assign(state, { order: copy.order, items: copy.items.map(it => ({ ...it, _dirty: true })), removedIds: [], loadedUpdatedAt: null, noTouched: true,
@@ -440,18 +443,23 @@ async function poSaveNow() {
 }
 
 // a status change, under the same edit lock
-async function poSetStatus(patch, okText) {
+// 2026-11-30 (Codex REV3-002): the change is asked for one order at one version (the caller's `target`, by default the one
+// the editor shows now); its answer is applied to the editor only if the editor still shows that order. Returns the
+// order as it is now, or false.
+async function poSetStatus(patch, okText, target = { id: state.order.id, version: state.loadedUpdatedAt }) {
   const { user } = state.ctx;
   const { data, error } = await sb.from('purchase_orders').update({ ...patch, updated_by: user.id, updated_at: poNowIso() })
-    .eq('id', state.order.id).eq('updated_at', state.loadedUpdatedAt).select('*');
+    .eq('id', target.id).eq('updated_at', target.version).select('*');
   if (error) { toast(poDbError(error), 'error'); return false; }
   if (!data || !data.length) { toast(PO_LOCK_MSG, 'error'); return false; }
-  state.order = data[0];
-  state.loadedUpdatedAt = data[0].updated_at;
-  if (poIsDraft() && !state.items.length) state.items = [poNewLine()];
-  poRenderEditor();
+  if (state.order && state.order.id === data[0].id) {
+    state.order = data[0];
+    state.loadedUpdatedAt = data[0].updated_at;
+    if (poIsDraft() && !state.items.length) state.items = [poNewLine()];
+    poRenderEditor();
+  }
   if (okText) toast(okText, 'success');
-  return true;
+  return data[0];
 }
 
 async function poDelete() {
@@ -496,16 +504,18 @@ async function poIssue() {
   if (!(await poSave())) return;
   try {
     toast('מפיק PDF…');
-    const issued = state.order;
-    const blob = await poExportPdf({ order: { ...issued, status: 'sent' }, items: state.items, site: state.ctx.site, company: state.company });
-    // the editor stays usable while the PDF is made: if it now shows another order, this one is not marked
-    // (2026-11-24, audit REV2-005) — nothing was sent, so the user opens it and issues again
-    if (!state.order || state.order.id !== issued.id) {
-      toast('עברתם להזמנה אחרת לפני שהפקת ה-PDF הסתיימה — ההזמנה לא סומנה כנשלחה. פתחו אותה והפיקו שוב.', 'error');
+    const issued = state.order, version = state.loadedUpdatedAt;
+    const blob = await poExportPdf({ order: { ...issued, status: 'sent' }, items: state.items.map(it => ({ ...it })), site: state.ctx.site, company: state.company });
+    // the editor stays usable while the PDF is made: if it now shows another order (2026-11-24, REV2-005), or the
+    // same order was edited or saved again (2026-11-30, REV3-003), this PDF is not what the order says now, so the
+    // order is not marked — nothing was sent, the user issues again
+    if (!state.order || state.order.id !== issued.id || state.loadedUpdatedAt !== version || state.dirty) {
+      toast('ההזמנה שונתה או הוחלפה לפני שהפקת ה-PDF הסתיימה — היא לא סומנה כנשלחה. בדקו אותה והפיקו שוב.', 'error');
       return;
     }
-    if (!(await poSetStatus({ status: 'sent' }, 'ההזמנה סומנה כנשלחה'))) return;
-    await rebarShareOrDownload(blob, poFileName(state.order));
+    const marked = await poSetStatus({ status: 'sent' }, 'ההזמנה סומנה כנשלחה', { id: issued.id, version });
+    if (!marked) return;
+    await rebarShareOrDownload(blob, poFileName(marked));
   } catch (err) {
     console.error(err);
     toast('שגיאה ביצירת ה-PDF: ' + (err.message || err), 'error');
@@ -524,7 +534,7 @@ async function poEnsureSent() {
   if (!state.order.supplier) { toast(poDbError({ message: 'purchase_order_needs_supplier' }), 'error'); return false; }
   if (!confirm('ההזמנה עדיין טיוטה. לסמן אותה כנשלחה לספק (בלי להפיק PDF) ולרשום את הקבלה?\n\nאחרי שנרשמת קבלה אי אפשר לערוך את שורות ההזמנה.')) return false;
   if (state.dirty && !(await poSave())) return false;
-  return await poSetStatus({ status: 'sent' }, 'ההזמנה סומנה כנשלחה');
+  return !!(await poSetStatus({ status: 'sent' }, 'ההזמנה סומנה כנשלחה'));
 }
 
 async function poAction(act) {

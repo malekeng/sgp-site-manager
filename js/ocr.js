@@ -337,13 +337,15 @@ const sgpParse = {
       // each age's printed average, matched to its column (sgpExtractLab), so the 28-day
       // average never lands in the 7-day field
       const byAge = sgpExtractLab(text).avg_by_age || {};
-      if (byAge[7] != null && byAge[28] != null) {
-        r.strength_28d = byAge[28];
-        r.strength_7d = byAge[7];
+      if (byAge[7] != null || byAge[28] != null) {
+        // each age that has a printed average goes to its own field (2026-11-30, Codex DOCS-09)
+        if (byAge[7] != null) r.strength_7d = byAge[7];
+        if (byAge[28] != null) r.strength_28d = byAge[28];
       } else {
         const age = text.match(/חוזק\s*לחיצה\s*(7|28)\s*יום/) || text.match(/(7|28)\s*יום\s*לחיצה/);
         const avg = text.match(/ממוצע\s*[:.]?\s*(\d{1,3}(?:\.\d{1,2})?)/) || text.match(/(\d{1,3}\.\d{1,2})\s*ממוצע/);
-        if (avg) r[age && age[1] === '28' ? 'strength_28d' : 'strength_7d'] = sgpNum(avg[1]);
+        // an average whose age is not known is left empty: defaulting it to 7 days filled the wrong field
+        if (avg && age) r[age[1] === '28' ? 'strength_28d' : 'strength_7d'] = sgpNum(avg[1]);
       }
       r._summary = r.lab_test_number ? `דוח מעבדה ${r.lab_test_number}` : 'דוח מעבדה';
     } else {
@@ -536,9 +538,18 @@ function sgpExtractContractorCert(text) {
 // An approval that arrived by email: "הקבלן מאושר", when, and the line that says so.
 function sgpExtractApproval(text) {
   const lines = text.split('\n');
-  const i = lines.findIndex(l => /(מאושר|אושר|מאשרים)/.test(l) && !/(לאישור|אישורים)\s*$/.test(l.trim()));
+  const WORD = /(מאושר|אושר|מאשרים)/;
+  const notAnOffer = l => !/(לאישור|אישורים)\s*$/.test(l.trim());
+  // 2026-11-30 (Codex DOCS-10): "לא מאושר", "אינו מאושר", "טרם אושרה" and a quoted older message are not an approval
+  const NEGATED = /(?:^|\s)(?:לא|אינו|אינה|אינם|אין|בלי|ללא|טרם)\s+(?:\S+\s+){0,2}?(?:מאושר|אושר|מאשרים)/;
+  const i = lines.findIndex(l => WORD.test(l) && notAnOffer(l) && !NEGATED.test(l) && !/^\s*>/.test(l));
   const r = { approved: i >= 0 };
   if (i >= 0) r.quote = lines[i].trim().slice(0, 160);
+  else {
+    // the words are there but not as an approval: kept as evidence, never as a result
+    const any = lines.findIndex(l => WORD.test(l) && notAnOffer(l));
+    if (any >= 0) { r.quote = lines[any].trim().slice(0, 160); r.unclear = true; }
+  }
   // the newest message comes first in an exported thread
   const sent = text.match(/(?:Sent|תאריך|נשלח)\s*:?\s*[^\n]*?(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2}|[A-Za-z]+,?\s+[A-Za-z]+\s+\d{1,2},\s+\d{4})/);
   if (sent) {

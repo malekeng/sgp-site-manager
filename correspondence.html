@@ -174,7 +174,7 @@
     exceptions: { dateField: 'exception_date', labelFn: r => `${r.exception_date || ''} · ${r.description ? r.description.slice(0, 30) : ''}` },
   };
 
-  const state = { rows: [], docCounts: {}, editingId: null, editingUpdatedAt: undefined, filters: {} };
+  const state = { rows: [], replyTargets: [], answers: [], docCounts: {}, editingId: null, editingUpdatedAt: undefined, filters: {} };
   const attachHost = document.getElementById('attachHost');
   const attachWidget = createAttachWidget(attachHost);
 
@@ -187,6 +187,16 @@
     const { data, error } = await q;
     if (error) { toast('שגיאה בטעינת נתונים: ' + error.message, 'error'); return; }
     state.rows = data || [];
+
+    // 2026-11-30 (Codex DOCS-04): the outgoing requests an entry can answer, and which requests are answered, come from
+    // all of the site's entries, not from the rows the date / direction filters left in the table
+    const [{ data: targets }, { data: answers }] = await Promise.all([
+      sb.from('correspondence').select('id, entry_date, party, subject, direction').eq('site_id', site.id).eq('direction', 'outgoing')
+        .order('entry_date', { ascending: false }).limit(1000),
+      sb.from('correspondence').select('id, entry_date, reply_to').eq('site_id', site.id).eq('direction', 'incoming').not('reply_to', 'is', null),
+    ]);
+    state.replyTargets = targets || [];
+    state.answers = answers || [];
 
     if (state.rows.length) {
       const ids = state.rows.map(r => r.id);
@@ -255,10 +265,10 @@
   // An outgoing request is answered when an incoming entry points back to it.
   function replyCell(row) {
     if (row.direction === 'incoming') {
-      const req = row.reply_to && state.rows.find(r => r.id === row.reply_to);
+      const req = row.reply_to && (state.replyTargets.find(r => r.id === row.reply_to) || state.rows.find(r => r.id === row.reply_to));
       return req ? `<span class="corr-reply">תשובה ל"${esc(req.subject.slice(0, 30))}"</span>` : '—';
     }
-    const answer = state.rows.find(r => r.direction === 'incoming' && r.reply_to === row.id);
+    const answer = state.answers.find(a => a.reply_to === row.id);
     if (answer) return `<span class="lic-status lic-status-done">נענה ${esc(fmtDate(answer.entry_date))}</span>`;
     if (!row.reply_due) return '<span class="lic-status lic-status-open">ממתין</span>';
     const late = row.reply_due < new Date().toISOString().slice(0, 10);
@@ -271,8 +281,12 @@
     replyDueField.style.display = incoming ? 'none' : '';
     replyToField.style.display = incoming ? '' : 'none';
     if (incoming) {
-      const open = state.rows.filter(r => r.direction === 'outgoing' && r.id !== state.editingId);
-      form.reply_to.innerHTML = '<option value="">—</option>' + open.map(r =>
+      const open = state.replyTargets.filter(r => r.id !== state.editingId);
+      // the request this entry already answers stays selectable even if it is not in the list (an old one): saving
+      // another field must never erase the link
+      const extra = selectedReplyTo && !open.some(r => r.id === selectedReplyTo)
+        ? `<option value="${esc(selectedReplyTo)}">הפנייה שהרשומה הזו עונה עליה</option>` : '';
+      form.reply_to.innerHTML = '<option value="">—</option>' + extra + open.map(r =>
         `<option value="${r.id}">${esc(fmtDate(r.entry_date))} · ${esc(r.party || '')} · ${esc(r.subject.slice(0, 40))}</option>`).join('');
       form.reply_to.value = selectedReplyTo || '';
     }
@@ -325,17 +339,36 @@
   const linkedRecordField = document.getElementById('linkedRecordField');
   const linkedRecordSelect = document.getElementById('linkedRecordSelect');
 
-  linkedTableSelect.addEventListener('change', async () => {
-    const table = linkedTableSelect.value;
-    if (!table) { linkedRecordField.style.display = 'none'; return; }
-    linkedRecordField.style.display = 'flex';
+  // 2026-11-30 (Codex DOCS-05): the record this entry is linked to is selected when its list has arrived (no fixed wait),
+  // and is fetched by id when it is not among the latest 40; saving waits for the list so the link is never lost
+  let linkedGen = 0, linkedLoading = false;
+  async function fillLinkedRecords(table, selectedId) {
+    const gen = ++linkedGen;
+    linkedLoading = true;
     linkedRecordSelect.innerHTML = '<option value="">טוען...</option>';
     const cfg = LINKED_TABLE_FETCH[table];
     const { data, error } = await sb.from(table).select('*').eq('site_id', site.id)
       .order(cfg.dateField, { ascending: false }).limit(40);
-    if (error) { linkedRecordSelect.innerHTML = '<option value="">שגיאה בטעינה</option>'; return; }
-    linkedRecordSelect.innerHTML = '<option value="">בחר רשומה...</option>' +
-      (data || []).map(r => `<option value="${r.id}">${esc(cfg.labelFn(r))}</option>`).join('');
+    if (gen !== linkedGen) return;
+    if (error) { linkedLoading = false; linkedRecordSelect.innerHTML = '<option value="">שגיאה בטעינה</option>'; return; }
+    const list = data || [];
+    let extra = '';
+    if (selectedId && !list.some(r => r.id === selectedId)) {
+      const { data: one } = await sb.from(table).select('*').eq('site_id', site.id).eq('id', selectedId).maybeSingle();
+      if (gen !== linkedGen) return;
+      extra = one ? `<option value="${esc(one.id)}">${esc(cfg.labelFn(one))}</option>`
+        : `<option value="${esc(selectedId)}">הרשומה המקושרת (לא נטענה)</option>`;
+    }
+    linkedRecordSelect.innerHTML = '<option value="">בחר רשומה...</option>' + extra +
+      list.map(r => `<option value="${r.id}">${esc(cfg.labelFn(r))}</option>`).join('');
+    linkedRecordSelect.value = selectedId || '';
+    linkedLoading = false;
+  }
+  linkedTableSelect.addEventListener('change', async () => {
+    const table = linkedTableSelect.value;
+    if (!table) { linkedGen++; linkedLoading = false; linkedRecordField.style.display = 'none'; return; }
+    linkedRecordField.style.display = 'flex';
+    await fillLinkedRecords(table, null);
   });
 
   // ===== Add / edit modal =====
@@ -364,8 +397,8 @@
       syncDirection(row.reply_to);
       if (row.linked_table) {
         linkedTableSelect.value = row.linked_table;
-        linkedTableSelect.dispatchEvent(new Event('change'));
-        setTimeout(() => { linkedRecordSelect.value = row.linked_record_id || ''; }, 400);
+        linkedRecordField.style.display = 'flex';
+        fillLinkedRecords(row.linked_table, row.linked_record_id);
       }
     }
     document.getElementById('modalBackdrop').classList.add('open');
@@ -381,6 +414,7 @@
     e.preventDefault();
     const msgEl = document.getElementById('formMsg');
     hideMsg(msgEl);
+    if (linkedLoading) { showMsg(msgEl, 'הרשומה המקושרת עדיין נטענת — נסו שוב בעוד רגע', 'error'); return; }
     const fd = new FormData(e.target);
     const payload = {
       site_id: site.id,

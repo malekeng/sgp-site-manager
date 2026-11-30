@@ -515,7 +515,7 @@ async function initCrudPage(config) {
     }
     modalBackdrop.classList.add('open');
   }
-  function closeModal() { modalBackdrop.classList.remove('open'); }
+  function closeModal() { modalBackdrop.classList.remove('open'); document.dispatchEvent(new CustomEvent('sgp:modal-closed')); }
 
   document.getElementById('addBtn')?.addEventListener('click', () => openModal(null));
   document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);

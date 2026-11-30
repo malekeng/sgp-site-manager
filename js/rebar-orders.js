@@ -111,6 +111,7 @@ async function roNewOrder() {
 
 async function roDuplicate(id) {
   if (state.order && state.order.id !== id && !roLeaveOk()) return;
+  const at = state.order;   // 2026-11-30 (Codex REV3-001): if the editor moves on while the copy is prepared, it is not installed
   const [{ data: order }, { data: items }] = await Promise.all([
     sb.from('rebar_orders').select('*').eq('id', id).single(),
     sb.from('rebar_order_items').select('*').eq('order_id', id).order('line_no'),
@@ -118,6 +119,7 @@ async function roDuplicate(id) {
   if (!order) { toast('ההזמנה לא נמצאה', 'error'); return; }
   let nos;
   try { nos = await roSiteOrderNos(); } catch (err) { toast(err.message, 'error'); return; }
+  if (state.order !== at) { toast('עברתם להזמנה אחרת בזמן שהעותק הוכן — ההעתקה בוטלה. נסו שוב.', 'error'); return; }
   const copy = duplicateOrder(order, items || [], nextOrderNo(nos, new Date()));
   copy.order.name = order.name;
   Object.assign(state, { order: copy.order, items: copy.items, removedIds: [], loadedUpdatedAt: null, noTouched: true, receipts: [], receiptItems: [], receiptDocs: {},
@@ -323,17 +325,22 @@ async function saveOrderNow() {
 }
 
 // a status change, under the same edit lock
-async function roSetStatus(patch, okText) {
+// 2026-11-30 (Codex REV3-002): asked for one order at one version (the caller's `target`, by default the one the
+// editor shows now); the answer is applied to the editor only if it still shows that order. Returns the order as
+// it is now, or false.
+async function roSetStatus(patch, okText, target = { id: state.order.id, version: state.loadedUpdatedAt }) {
   const { user } = state.ctx;
   const { data, error } = await sb.from('rebar_orders').update({ ...patch, updated_by: user.id, updated_at: roNowIso() })
-    .eq('id', state.order.id).eq('updated_at', state.loadedUpdatedAt).select('*');
+    .eq('id', target.id).eq('updated_at', target.version).select('*');
   if (error) { toast(rebarDbError(error), 'error'); return false; }
   if (!data || !data.length) { toast(RO_LOCK_MSG, 'error'); return false; }
-  state.order = data[0];
-  state.loadedUpdatedAt = data[0].updated_at;
-  roRenderEditor();
+  if (state.order && state.order.id === data[0].id) {
+    state.order = data[0];
+    state.loadedUpdatedAt = data[0].updated_at;
+    roRenderEditor();
+  }
   if (okText) toast(okText, 'success');
-  return true;
+  return data[0];
 }
 
 async function roDelete() {
@@ -372,7 +379,7 @@ async function roEnsureSent() {
   if (!state.items.length) { toast(rebarDbError({ message: 'rebar_order_needs_items' }), 'error'); return false; }
   if (!confirm('ההזמנה עדיין טיוטה. לסמן אותה כנשלחה לספק (בלי להפיק PDF) ולרשום את הקבלה?\n\nאחרי שנרשמת קבלה אי אפשר לערוך את שורות ההזמנה.')) return false;
   if (state.dirty && !(await saveOrder())) return false;
-  return await roSetStatus({ status: 'sent' }, 'ההזמנה סומנה כנשלחה');
+  return !!(await roSetStatus({ status: 'sent' }, 'ההזמנה סומנה כנשלחה'));
 }
 
 async function roAction(act) {

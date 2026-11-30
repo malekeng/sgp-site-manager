@@ -40,14 +40,17 @@ async function inboxRefreshSuggestion(row, candidates) {
 // Upload → fill the empty fields → mark the file attached. If only the last step fails, the
 // document already exists: a second call ("נסה שוב") marks it and uploads nothing again.
 // A click while one is running gets that one's result (a double click once uploaded twice).
-function inboxAttach(row, target, user) {
+function inboxAttach(row, target, user, orgSites) {
   if (!row._attaching) {
-    row._attaching = inboxAttachOnce(row, target, user).finally(() => { row._attaching = null; });
+    row._attaching = inboxAttachOnce(row, target, user, orgSites).finally(() => { row._attaching = null; });
   }
   return row._attaching;
 }
 
-async function inboxAttachOnce(row, { table, recordId, siteId }, user) {
+async function inboxAttachOnce(row, { table, recordId, siteId }, user, orgSites) {
+  // 2026-11-30 (Codex DOCS-02): the destination must be a site of the file's own company, checked before
+  // anything is fetched or uploaded (a member of two companies could otherwise copy a file across)
+  if (orgSites && !orgSites[siteId]) throw new Error('האתר שייך לחברה אחרת — הקובץ לא הועלה');
   if (!row._documentId) {
     const file = row._file || await inboxFetchFile(row);
     const ex = row.extracted && row.extracted.kind !== 'unreadable' ? row.extracted : null;
@@ -124,16 +127,19 @@ async function inboxPageInit() {
 
   async function loadCandidates() {
     const since = new Date(Date.now() - INBOX_DAYS_BACK * 86400000).toISOString().slice(0, 10);
-    const [pours, rebar, slabs, sites, labDocs] = await Promise.all([
-      sb.from('concrete_pours').select('id, site_id, pour_date, concrete_grade, delivery_note_number, element, location').gte('pour_date', since),
-      sb.from('rebar_deliveries').select('id, site_id, plan_ref, delivery_note_number, delivery_date').gte('created_at', since),
-      sb.from('prestressed_slabs').select('id, site_id, delivery_date, order_date, order_number, delivery_note_number, plan_ref, location').gte('created_at', since),
-      sb.from('sites').select('id, name'),
+    // 2026-11-30 (Codex DOCS-02): only this company's sites; a member of two companies never gets the other's records
+    const { data: sites } = await sb.from('sites').select('id, name').eq('organization_id', org.id);
+    state.sites = Object.fromEntries((sites || []).map(s => [s.id, s.name]));
+    const siteIds = (sites || []).map(s => s.id);
+    if (!siteIds.length) { state.cands = { concrete_pours: [], rebar_deliveries: [], prestressed_slabs: [] }; state.labDocs = []; return; }
+    const [pours, rebar, slabs, labDocs] = await Promise.all([
+      sb.from('concrete_pours').select('id, site_id, pour_date, concrete_grade, delivery_note_number, element, location').in('site_id', siteIds).gte('pour_date', since),
+      sb.from('rebar_deliveries').select('id, site_id, plan_ref, delivery_note_number, delivery_date').in('site_id', siteIds).gte('created_at', since),
+      sb.from('prestressed_slabs').select('id, site_id, delivery_date, order_date, order_number, delivery_note_number, plan_ref, location').in('site_id', siteIds).gte('created_at', since),
       // lab reports already on a record (by email or uploaded there), to flag a copy
-      sb.from('documents').select('id, linked_table, linked_record_id, extracted').eq('doc_type', 'lab_test').not('extracted', 'is', null).gte('created_at', since),
+      sb.from('documents').select('id, linked_table, linked_record_id, extracted').in('site_id', siteIds).eq('doc_type', 'lab_test').not('extracted', 'is', null).gte('created_at', since),
     ]);
     state.cands = { concrete_pours: pours.data || [], rebar_deliveries: rebar.data || [], prestressed_slabs: slabs.data || [] };
-    state.sites = Object.fromEntries((sites.data || []).map(s => [s.id, s.name]));
     state.labDocs = labDocs.data || [];
   }
 
@@ -151,12 +157,30 @@ async function inboxPageInit() {
     return 'הדוח הזה כבר מצורף' + (c ? ` ל: ${state.sites[c.site_id] || ''} · ${sgpInboxLabel(dup.table, c)}` : '');
   }
 
+  // 2026-11-30 (Codex DOCS-13): the files that wait (new, read, held) are all listed, whatever the number; the finished
+  // ones are the newest 100, or the 100 newest that match the search, searched on the server
+  const INBOX_COLS = '*, inbox_messages(from_email, from_name, subject, received_at, sender_kind, skipped)';
+  async function loadDone(search) {
+    const q = String(search || '').trim().replace(/[%,()*\\]/g, ' ').trim();
+    const base = () => sb.from('inbox_files').select(INBOX_COLS).eq('org_id', org.id).in('status', ['attached', 'ignored', 'duplicate']);
+    if (!q) {
+      const r = await base().order('created_at', { ascending: false }).limit(100);
+      return r.error ? [] : (r.data || []);
+    }
+    const byName = await base().ilike('file_name', `%${q}%`).order('created_at', { ascending: false }).limit(100);
+    const byMail = await sb.from('inbox_files').select('*, inbox_messages!inner(from_email, from_name, subject, received_at, sender_kind, skipped)')
+      .eq('org_id', org.id).in('status', ['attached', 'ignored', 'duplicate'])
+      .or(`subject.ilike.%${q}%,from_email.ilike.%${q}%`, { referencedTable: 'inbox_messages' })
+      .order('created_at', { ascending: false }).limit(100);
+    const seen = new Map();
+    for (const r of [...(byName.data || []), ...(byMail.data || [])]) seen.set(r.id, r);
+    return [...seen.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 100);
+  }
   async function loadRows() {
-    const { data, error } = await sb.from('inbox_files')
-      .select('*, inbox_messages(from_email, from_name, subject, received_at, sender_kind, skipped)')
-      .eq('org_id', org.id).order('created_at', { ascending: false }).limit(300);
-    if (error) { main.querySelector('#inboxNew').innerHTML = `<p style="color:var(--danger);">שגיאה: ${esc(error.message)}</p>`; return; }
-    state.rows = data || [];
+    const open = await sb.from('inbox_files').select(INBOX_COLS)
+      .eq('org_id', org.id).in('status', ['new', 'read', 'held']).order('created_at', { ascending: false }).limit(1000);
+    if (open.error) { main.querySelector('#inboxNew').innerHTML = `<p style="color:var(--danger);">שגיאה: ${esc(open.error.message)}</p>`; return; }
+    state.rows = (open.data || []).concat(await loadDone(state.search));
   }
 
   function rowById(id) { return state.rows.find(r => r.id === id); }
@@ -249,6 +273,7 @@ async function inboxPageInit() {
     const openRows = state.rows.filter(r => r.status === 'new' || r.status === 'read');
     const held = state.rows.filter(r => r.status === 'held');
     const q = state.search.trim().toLowerCase();
+    // the search was done on the server (loadDone); the filter here only keeps a just-changed row in step with it
     const done = state.rows.filter(r => ['attached', 'ignored', 'duplicate'].includes(r.status))
       .filter(r => !q || [r.file_name, r.inbox_messages && r.inbox_messages.subject, r.inbox_messages && r.inbox_messages.from_email]
         .some(v => String(v || '').toLowerCase().includes(q)))
@@ -266,7 +291,7 @@ async function inboxPageInit() {
     const dup = sameReport(row);
     if (!row._documentId && dup && !confirm(sameReportText(dup) + '. לצרף שוב?')) return;
     try {
-      const filled = await inboxAttach(row, target, user);
+      const filled = await inboxAttach(row, target, user, state.sites);
       row.status = 'attached'; row.linked_table = target.table; row.site_id = row.site_id || target.siteId;
       row.linked_record_id = target.recordId;
       toast('צורף' + (filled.length ? ' · מולאו: ' + filled.join(', ') : ''), 'success');
@@ -348,7 +373,16 @@ async function inboxPageInit() {
       await refresh();
     }
   });
-  document.getElementById('inboxSearch').addEventListener('input', e => { state.search = e.target.value; render(); });
+  let searchTimer = null;
+  document.getElementById('inboxSearch').addEventListener('input', e => {
+    state.search = e.target.value; render();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(async () => {
+      const open = state.rows.filter(r => ['new', 'read', 'held'].includes(r.status));
+      state.rows = open.concat(await loadDone(state.search));
+      render();
+    }, 300);
+  });
   document.getElementById('inboxPickClose').addEventListener('click', () => document.getElementById('inboxPickBackdrop').classList.remove('open'));
 
   async function readNew() {
