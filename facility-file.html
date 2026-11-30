@@ -147,16 +147,19 @@ function renderPath(api) {
   }));
 }
 
-// The template: loaded on request, never over what the team already has.
-function renderTemplateOffer(rows, api) {
+// The template: loaded on request, never over what the team already has. "What the team already has" is the site's whole
+// list: the rows on screen are only the ones the date filter shows, and judging by them offered the rest again (duplicates).
+async function renderTemplateOffer(rows, api) {
   const host = document.getElementById('licTemplate');
-  const have = new Set(rows.map(r => r.item_name));
+  const items = await licSiteItems(api);
+  if (!items) { host.innerHTML = ''; return; }   // cannot tell what is missing: offer nothing rather than duplicates
+  const have = new Set(items.map(r => r.item_name));
   // the institute already named on the list (if any) is used for the items added later
-  const known = (rows.find(r => /^מכון בקרה .+/.test(r.responsible || '')) || {}).responsible;
+  const known = (items.find(r => /^מכון בקרה .+/.test(r.responsible || '')) || {}).responsible;
   const institute = () => (document.getElementById('licInstitute')?.value || (known ? known.replace(/^מכון בקרהs*/, '') : ''));
   const missing = licTemplateRows(institute()).filter(t => !have.has(t.item_name));
   if (!missing.length) { host.innerHTML = ''; return; }
-  host.innerHTML = rows.length
+  host.innerHTML = items.length
     ? `<div class="lic-offer small"><span>${missing.length} פריטים מרשימת האישורים למבני מסחר ומשרדים עוד לא ברשימה שלכם.</span>
         <button type="button" class="btn btn-sm btn-outline" id="licLoad">הוספת ${missing.length} הפריטים החסרים</button></div>`
     : `<div class="lic-offer">
@@ -166,14 +169,25 @@ function renderTemplateOffer(rows, api) {
         <button type="button" class="btn btn-primary" id="licLoad">טעינת הרשימה</button></div>`;
   document.getElementById('licLoad').addEventListener('click', async e => {
     e.target.disabled = true;
+    // checked again right before the insert: someone may have loaded the template in the meantime
+    const fresh = await licSiteItems(api);
+    if (!fresh) { toast('לא ניתן לבדוק מה כבר ברשימה — נסו שוב', 'error'); e.target.disabled = false; return; }
+    const haveNow = new Set(fresh.map(r => r.item_name));
+    const toAdd = licTemplateRows(institute()).filter(t => !haveNow.has(t.item_name));
+    if (!toAdd.length) { toast('כל הפריטים כבר ברשימה', 'success'); await api.reload(); return; }
     const now = new Date().toISOString();
-    const payload = licTemplateRows(institute()).filter(t => !have.has(t.item_name))
-      .map(m => ({ ...m, site_id: api.site.id, created_by: api.user.id, updated_by: api.user.id, updated_at: now }));
+    const payload = toAdd.map(m => ({ ...m, site_id: api.site.id, created_by: api.user.id, updated_by: api.user.id, updated_at: now }));
     const { error } = await sb.from('facility_file_items').insert(payload);
     if (error) { toast('שגיאה בטעינת הרשימה: ' + error.message, 'error'); e.target.disabled = false; return; }
-    toast(`נוספו ${missing.length} פריטים לרשימה`, 'success');
+    toast(`נוספו ${toAdd.length} פריטים לרשימה`, 'success');
     await api.reload();
   });
+}
+
+// every item the site has, whatever the date filter shows
+async function licSiteItems(api) {
+  const { data, error } = await sb.from('facility_file_items').select('item_name, responsible').eq('site_id', api.site.id);
+  return error ? null : (data || []);
 }
 </script>
 </body>

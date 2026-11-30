@@ -271,7 +271,7 @@
     const answer = state.answers.find(a => a.reply_to === row.id);
     if (answer) return `<span class="lic-status lic-status-done">נענה ${esc(fmtDate(answer.entry_date))}</span>`;
     if (!row.reply_due) return '<span class="lic-status lic-status-open">ממתין</span>';
-    const late = row.reply_due < new Date().toISOString().slice(0, 10);
+    const late = row.reply_due < tadokLocalIso(new Date());
     return `<span class="lic-status lic-status-${late ? 'fail' : 'progress'}">${late ? 'באיחור — ' : 'עד '}${esc(fmtDate(row.reply_due))}</span>`;
   }
   const replyDueField = document.getElementById('replyDueField'), replyToField = document.getElementById('replyToField');
@@ -380,7 +380,7 @@
     attachWidget.clear();
     linkedTableSelect.value = '';
     linkedRecordField.style.display = 'none';
-    document.getElementById('recordForm').entry_date.value = new Date().toISOString().slice(0, 10);
+    document.getElementById('recordForm').entry_date.value = tadokLocalIso(new Date());
     syncDirection();
 
     if (id) {

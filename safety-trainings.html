@@ -181,8 +181,9 @@
           ${signed && t.submitted_at ? `<div class="st-sub">${fmtDate(t.submitted_at)}</div>` : ''}</td>
         <td class="st-c-hide">${fmtDate(t.created_at)}</td>
         <td class="row-actions"><div class="row-actions-inner">
-          ${signed
+          ${signed && t.token
             ? `<a class="btn btn-sm btn-outline" href="training.html?t=${t.token}" target="_blank" rel="noopener">צפייה והדפסה</a>`
+            : signed ? `<span class="st-sub" title="הקישור לטופס החתום אינו נמסר לצוות התמיכה">צפייה והדפסה — לצוות החברה בלבד</span>`
             : `<button class="btn btn-sm btn-primary" data-share="${t.id}">שליחה לקבלן</button>`}
           ${canDelete(t) ? `<button class="icon-btn danger" data-del="${t.id}" title="מחיקה" aria-label="מחיקה">${uiIcon('trash')}</button>` : ''}
         </div></td>

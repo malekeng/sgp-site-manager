@@ -107,7 +107,7 @@
   const { user, site } = auth;
 
   let meetings = [];
-  let editingId = null;
+  let editingId = null, editingUpdatedAt = null, saving = false;
   let members = [];
   let meetingTasks = {};          // meeting id → its tasks
   let newTasks = [];              // action items typed in the open window
@@ -131,7 +131,7 @@
   // for a decision, and overdue tasks.
   async function renderOpenItems() {
     const host = document.getElementById('meetingOpenItems');
-    const today = new Date().toISOString().slice(0, 10);
+    const today = tadokLocalIso(new Date());
     const [{ data: defects }, { data: xw }, { data: late }] = await Promise.all([
       sb.from('quality_controls').select('id, stage, subject, control_date, severity, planned_close_date').eq('site_id', site.id)
         .eq('result', 'לא תקין').is('closed_date', null).order('control_date', { ascending: true }),
@@ -202,13 +202,16 @@
   }
 
   function openModal(m) {
+    // a meeting is being saved: the window cannot be taken over by another one meanwhile
+    if (saving) { toast('שמירה מתבצעת — המתינו רגע'); return; }
     editingId = m ? m.id : null;
+    editingUpdatedAt = m ? (m.updated_at || null) : null;
     const form = document.getElementById('recordForm');
     form.reset();
     hideMsg(document.getElementById('formMsg'));
     document.getElementById('modalTitle').textContent = m ? 'עריכת סיכום ישיבה' : 'סיכום ישיבה חדש';
     document.getElementById('deleteBtn').style.display = m ? 'inline-flex' : 'none';
-    form.meeting_date.value = m ? m.meeting_date : new Date().toISOString().slice(0, 10);
+    form.meeting_date.value = m ? m.meeting_date : tadokLocalIso(new Date());
     if (m) {
       form.attendees.value = m.attendees || '';
       form.summary.value = m.summary || '';
@@ -227,6 +230,7 @@
 
   document.getElementById('recordForm').addEventListener('submit', async e => {
     e.preventDefault();
+    if (saving) return;
     const msgEl = document.getElementById('formMsg');
     hideMsg(msgEl);
     const fd = new FormData(e.target);
@@ -235,26 +239,36 @@
       attendees: fd.get('attendees') || null,
       summary: fd.get('summary'),
     };
+    // the action items are copied now, before anything is awaited: they are the ones of THIS window
+    const todo = newTasks.filter(t => t.title && t.title.trim()).map(t => ({ ...t }));
 
     const submitBtn = e.target.querySelector('[type=submit]');
     submitBtn.disabled = true;
+    saving = true;
     try {
       let meetingId = editingId;
       if (editingId) {
         payload.updated_by = user.id;
         payload.updated_at = new Date().toISOString();
-        const { error } = await sb.from('weekly_meetings').update(payload).eq('id', editingId);
+        // only the version that was opened may be replaced: a summary another person saved meanwhile is not overwritten
+        let uq = sb.from('weekly_meetings').update(payload).eq('id', editingId).select('id');
+        uq = editingUpdatedAt ? uq.eq('updated_at', editingUpdatedAt) : uq.is('updated_at', null);
+        const { data: done, error } = await uq;
         if (error) throw error;
+        if (!done || !done.length) {
+          throw new Error('הסיכום עודכן בינתיים על ידי משתמש אחר (או נמחק). הטקסט שלכם נשאר בחלון — העתיקו אותו, סגרו, רעננו ונסו שוב, כדי לא לדרוס את השינויים שלו.');
+        }
+        editingUpdatedAt = payload.updated_at;
       } else {
         payload.site_id = site.id;
         payload.created_by = user.id;
-        const { data: saved, error } = await sb.from('weekly_meetings').insert(payload).select('id').single();
+        const { data: saved, error } = await sb.from('weekly_meetings').insert(payload).select('id, updated_at').single();
         if (error) throw error;
         meetingId = saved.id;
         editingId = meetingId;       // a retry must not save the meeting twice
+        editingUpdatedAt = saved.updated_at || null;
       }
       // the action items become tasks, linked to this meeting
-      const todo = newTasks.filter(t => t.title && t.title.trim());
       if (todo.length) {
         const { count } = await sb.from('tasks').select('id', { count: 'exact', head: true }).eq('site_id', site.id).eq('status', 'todo');
         const rows = todo.map((t, i) => ({
@@ -272,6 +286,7 @@
       showMsg(msgEl, 'שגיאה: ' + err.message, 'error');
     } finally {
       submitBtn.disabled = false;
+      saving = false;
     }
   });
 

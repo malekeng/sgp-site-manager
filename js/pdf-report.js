@@ -47,7 +47,7 @@ function sgpFmtPdfCell(v, col, full = false) {
     if (!v || !v.length) return SGP_PDF_EMPTY;
     return v.map(d => {
       const typeLabel = SGP_DOC_TYPE_LABELS[d.docType] || 'מסמך';
-      const dateLabel = d.date ? fmtDate(d.date) : '';
+      const dateLabel = d.date ? sgpEsc(fmtDate(d.date)) : '';
       return `<div style="display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0;">
         ${sgpPill('good', typeLabel)}
         <span style="color:#0E1A20;">${sgpEsc(d.name)}</span>
@@ -61,8 +61,8 @@ function sgpFmtPdfCell(v, col, full = false) {
   }
   const tone = sgpStatusTone(col, v);
   if (tone) return sgpPill(tone, sgpEsc(v));
-  if (col.type === 'date') return fmtDate(v);
-  if (col.type === 'number') return `<span style="font-variant-numeric:tabular-nums;font-weight:600;">${fmtNum(v, col.digits ?? 2)}</span>`;
+  if (col.type === 'date') return sgpEsc(fmtDate(v));
+  if (col.type === 'number') return `<span style="font-variant-numeric:tabular-nums;font-weight:600;">${sgpEsc(fmtNum(v, col.digits ?? 2))}</span>`;
   if (col.type === 'multiline') {
     return sgpEsc(String(v)).split(/[\n,]+/).map(s => s.trim()).filter(Boolean).join('<br>');
   }

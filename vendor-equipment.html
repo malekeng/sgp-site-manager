@@ -80,6 +80,7 @@
 
 <script src="js/supabase-client.js"></script>
 <script src="js/policies.js"></script>
+<script src="js/page-helpers.js"></script>
 <script src="js/app.js"></script>
 <script src="js/documents.js"></script>
 <script src="js/doc-insights.js"></script>
@@ -131,8 +132,7 @@ initCrudPage({
         hint.textContent = months ? `בדיקה כל ${months} חודשים לסוג הציוד הזה` : (cat.value === 'מנוף' ? 'לחישוב אוטומטי בחרו "עגורן צריח" (6 ח׳) או "מנוף נייד" (14 ח׳)' : '');
         if (!months || !insp.value) return;
         if (until.value && until.dataset.auto !== until.value) return;       // typed by the user
-        const [y, m, d] = insp.value.split('-').map(Number);
-        const due = new Date(Date.UTC(y, m - 1 + months, d)).toISOString().slice(0, 10);
+        const due = sgpAddMonthsIso(insp.value, months);
         until.value = due; until.dataset.auto = due;
       };
       cat.addEventListener('change', update); insp.addEventListener('change', update);

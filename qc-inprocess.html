@@ -95,7 +95,7 @@ initCrudPage({
     { key: 'subject', label: 'בקרה שוטפת ל', type: 'text' },
     { key: 'inspector', label: 'בודק / מבצע הבקרה', type: 'text' },
     { key: 'checklist', label: 'רשימת בדיקה', render: qcChecklistCell },
-    { key: 'result', label: 'תוצאה', render: r => r.result ? `<span class="lic-status lic-status-${{ 'תקין': 'done', 'לא תקין': 'fail', 'בטיפול': 'progress' }[r.result] || 'open'}">${esc(r.result)}</span>${r.result === 'לא תקין' ? (r.closed_date ? ` <span class="qc-fixed">תוקן ${esc(fmtDate(r.closed_date))}</span>` : r.planned_close_date ? ` <span class="${r.planned_close_date < new Date().toISOString().slice(0, 10) ? 'ncr-late' : 'qc-due'}">תיקון עד ${esc(fmtDate(r.planned_close_date))}</span>` : '') : ''}` : '' },
+    { key: 'result', label: 'תוצאה', render: r => r.result ? `<span class="lic-status lic-status-${{ 'תקין': 'done', 'לא תקין': 'fail', 'בטיפול': 'progress' }[r.result] || 'open'}">${esc(r.result)}</span>${r.result === 'לא תקין' ? (r.closed_date ? ` <span class="qc-fixed">תוקן ${esc(fmtDate(r.closed_date))}</span>` : r.planned_close_date ? ` <span class="${r.planned_close_date < tadokLocalIso(new Date()) ? 'ncr-late' : 'qc-due'}">תיקון עד ${esc(fmtDate(r.planned_close_date))}</span>` : '') : ''}` : '' },
     { key: 'notes', label: 'הערות', type: 'text' },
   ],
   formFields: [

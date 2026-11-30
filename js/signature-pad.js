@@ -10,16 +10,26 @@ function sgpSignatureScale(w, h, maxW, maxH) {
   return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
 }
 
+// The pointer's place in the drawing's own units. The bitmap keeps the size the box had when it was fitted (drawW x drawH,
+// CSS pixels); if the box is shown at another size later (the phone is turned), the pointer is scaled by the ratio, so a
+// stroke lands where the finger is and nothing is cut off.
+function sgpSignaturePoint(clientX, clientY, rect, drawW, drawH) {
+  const kx = rect.width > 0 && drawW > 0 ? drawW / rect.width : 1;
+  const ky = rect.height > 0 && drawH > 0 ? drawH / rect.height : 1;
+  return { x: (clientX - rect.left) * kx, y: (clientY - rect.top) * ky };
+}
+
 // canvas → { isEmpty(), clear(), toDataURL(), fit() }; onChange runs after each stroke and clear
 function sgpSignaturePad(canvas, { onChange } = {}) {
   canvas.style.touchAction = 'none';
   const ctx = canvas.getContext('2d');
-  let strokes = 0, drawing = false, moved = false, last = null;
+  let strokes = 0, drawing = false, moved = false, last = null, drawW = 0, drawH = 0;
 
   function fit() {
     const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     canvas.width = Math.max(1, Math.round(r.width * dpr));
     canvas.height = Math.max(1, Math.round(r.height * dpr));
+    drawW = r.width; drawH = r.height;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
@@ -28,10 +38,7 @@ function sgpSignaturePad(canvas, { onChange } = {}) {
     ctx.fillStyle = '#0E1A20';
     strokes = 0;
   }
-  const pos = e => {
-    const r = canvas.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  };
+  const pos = e => sgpSignaturePoint(e.clientX, e.clientY, canvas.getBoundingClientRect(), drawW, drawH);
 
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault();

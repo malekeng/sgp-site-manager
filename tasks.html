@@ -175,7 +175,7 @@
   let tasks = [];
   let members = [];
   let taskDocs = {};
-  let editingId = null;
+  let editingId = null, editingUpdatedAt = null;
   let draggedId = null;
 
   function isImageFile(name) { return /\.(jpe?g|png|gif|webp|heic|bmp)$/i.test(name || ''); }
@@ -328,14 +328,22 @@
   async function moveTask(id, newStatus) {
     const task = tasks.find(t => t.id === id);
     if (!task || task.status === newStatus || !canSetTaskStatus(task, window.sgpWho)) return;
+    const wasUpdatedAt = task.updated_at || null;
     task.status = newStatus; // optimistic
     renderBoard();
-    const { error } = await sb.from('tasks').update({ status: newStatus, updated_by: user.id, updated_at: new Date().toISOString() }).eq('id', id);
-    if (error) { toast('שגיאה: ' + error.message, 'error'); loadTasks(); }
+    // only the version the card was drawn from may be moved: a task someone else changed meanwhile is not overwritten
+    const stamp = new Date().toISOString();
+    let uq = sb.from('tasks').update({ status: newStatus, updated_by: user.id, updated_at: stamp }).eq('id', id).select('id');
+    uq = wasUpdatedAt ? uq.eq('updated_at', wasUpdatedAt) : uq.is('updated_at', null);
+    const { data: moved, error } = await uq;
+    if (error) { toast('שגיאה: ' + error.message, 'error'); loadTasks(); return; }
+    if (!moved || !moved.length) { toast('המשימה עודכנה בינתיים על ידי משתמש אחר — הלוח רוענן', 'error'); loadTasks(); return; }
+    task.updated_at = stamp;
   }
 
   function openModal(id) {
     editingId = id || null;
+    editingUpdatedAt = null;
     const form = document.getElementById('taskForm');
     form.reset();
     hideMsg(document.getElementById('taskFormMsg'));
@@ -344,6 +352,7 @@
 
     if (id) {
       const t = tasks.find(x => x.id === id);
+      editingUpdatedAt = t.updated_at || null;
       form.title.value = t.title || '';
       form.description.value = t.description || '';
       form.location.value = t.location || '';
@@ -383,8 +392,14 @@
       if (editingId) {
         payload.updated_by = user.id;
         payload.updated_at = new Date().toISOString();
-        const { error } = await sb.from('tasks').update(payload).eq('id', editingId);
+        // only the version that was opened may be replaced (a contractor may have marked it done since)
+        let uq = sb.from('tasks').update(payload).eq('id', editingId).select('id');
+        uq = editingUpdatedAt ? uq.eq('updated_at', editingUpdatedAt) : uq.is('updated_at', null);
+        const { data: done, error } = await uq;
         if (error) throw error;
+        if (!done || !done.length) {
+          throw new Error('המשימה עודכנה בינתיים על ידי משתמש אחר. יש לסגור, לרענן ולנסות שוב כדי לא לדרוס את השינויים שלו.');
+        }
       } else {
         payload.created_by = user.id;
         payload.sort_order = tasks.filter(t => t.status === payload.status).length;

@@ -112,9 +112,9 @@ function qcChecklistExtension(stage) {
           payload.planned_close_date = d.toISOString().slice(0, 10);
         }
         if (payload.closed_date && payload.severity === 3 && !payload.corrective_action) return 'ליקוי בחומרה 3 נסגר רק עם פעולה מתקנת';
-      } else {
-        DEFECT_FIELDS.forEach(k => { payload[k] = null; });
       }
+      // When the result is not "לא תקין" the repair details already recorded (severity, fix-by date, corrective action, fixed on)
+      // stay as they are: the form only hides them. A failed inspection that is re-checked OK keeps its history.
       return null;
     },
   };

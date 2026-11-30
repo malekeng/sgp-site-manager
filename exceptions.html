@@ -89,7 +89,7 @@
 const XW_STATUS_TONE = { 'טיוטה': 'open', 'הוגש': 'progress', 'בבדיקה': 'progress', 'אושר': 'done', 'אושר חלקית': 'done', 'נדחה': 'fail', 'שולם': 'done' };
 const XW_PENDING = ['הוגש', 'בבדיקה'];
 const xwMoney = v => (v === null || v === undefined || v === '' ? '' : `${fmtNum(v, 0)} ₪`);
-const xwToday = () => new Date().toISOString().slice(0, 10);
+const xwToday = () => tadokLocalIso(new Date());
 const xwCount = k => (k === 1 ? "חריג אחד" : `${k} חריגים`);
 // a claim that has been waiting for a decision for more than 30 days
 function xwWaiting(r) {

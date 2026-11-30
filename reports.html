@@ -28,6 +28,7 @@
 <script src="js/excel-report.js"></script>
 <script src="js/doc-insights.js"></script>
 <script src="js/weekly-report.js"></script>
+<script src="js/page-helpers.js"></script>
 <style>
 /* minmax(0, …): a plain fr column can't shrink below the tables' 640px min-width, so it would widen the page */
 .reports-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); column-gap: 24px; align-items: start; }
@@ -469,107 +470,142 @@
     return sitesCache.find(s => s.id === id)?.name || '—';
   }
 
-  function currentPeriodText() {
-    return (filterState.from || filterState.to)
-      ? `${filterState.from ? fmtDate(filterState.from) : 'תחילת הפעילות'} — ${filterState.to ? fmtDate(filterState.to) : 'היום'}`
+  function periodTextOf(f) {
+    return (f.from || f.to)
+      ? `${f.from ? fmtDate(f.from) : 'תחילת הפעילות'} — ${f.to ? fmtDate(f.to) : 'היום'}`
       : 'כל התקופה';
   }
+  function currentPeriodText() { return periodTextOf(filterState); }
 
-  // format: 'pdf' | 'xlsx'
-  async function exportReport(format, { title, columns, rows, subtitle, ico }) {
-    const names = sitesCache.filter(s => filterState.siteIds.includes(s.id)).map(s => s.name);
-    const opts = { title, columns, rows, siteNames: names, periodText: currentPeriodText(), subtitle: subtitle || '', ico };
+  // format: 'pdf' | 'xlsx'. A summary or a file carries its OWN site names and period (siteNames, periodText): the ones its
+  // numbers were read with, not whatever the filters say by the time the button is pressed.
+  async function exportReport(format, { title, columns, rows, subtitle, ico, siteNames, periodText }) {
+    const names = siteNames || sitesCache.filter(s => filterState.siteIds.includes(s.id)).map(s => s.name);
+    const opts = { title, columns, rows, siteNames: names, periodText: periodText || currentPeriodText(), subtitle: subtitle || '', ico };
     await (format === 'xlsx' ? sgpExportExcel(opts) : sgpExportPdf(opts));
   }
 
+  // the documents attached to records, read in chunks of ids (a URL has a length limit) and page by page
+  async function reportDocsFor(table, ids) {
+    const docs = [];
+    for (let i = 0; i < ids.length; i += 150) {
+      const part = ids.slice(i, i + 150);
+      const { data, error } = await sgpFetchAll(() => sb.from('documents')
+        .select('linked_record_id, file_path, file_name, document_date, doc_type').eq('linked_table', table).in('linked_record_id', part));
+      if (error) throw new Error('נכשלה טעינת המסמכים המצורפים: ' + error.message);
+      docs.push(...data);
+    }
+    return docs;
+  }
+
+  // For rebar and slabs: the real delivery dates live per-shipment on the delivery-note files (an order can be split
+  // across several trucks), so a single record-level delivery_date is often stale/misleading. Compute the actual dates
+  // from the attached delivery notes instead. Used by the single export and by the full export alike.
+  function reportRowsWithDeliveryDates(key, rows, docs) {
+    if (key !== 'rebar_deliveries' && key !== 'prestressed_slabs') return rows;
+    const byRecord = {};
+    docs.forEach(d => { (byRecord[d.linked_record_id] ||= []).push({ date: d.document_date, docType: d.doc_type }); });
+    return rows.map(r => {
+      const dates = [...new Set((byRecord[r.id] || []).filter(d => d.docType === 'delivery_note' && d.date).map(d => d.date))].sort();
+      return { ...r, _delivery_dates: dates.length ? dates.map(fmtDate).join(', ') : (r.delivery_date ? fmtDate(r.delivery_date) : null) };
+    });
+  }
+
   async function runFullExport(format, btn) {
-    if (!filterState.siteIds.length) { toast('בחרו לפחות אתר אחד', 'error'); return; }
+    // the filters are copied once: a file is one site list and one period, whatever is clicked while it is prepared
+    const snap = { siteIds: [...filterState.siteIds], from: filterState.from, to: filterState.to };
+    if (!snap.siteIds.length) { toast('בחרו לפחות אתר אחד', 'error'); return; }
+    const snapNames = sitesCache.filter(s => snap.siteIds.includes(s.id)).map(s => s.name);
     const label = btn.innerHTML;
     btn.disabled = true;
     btn.textContent = 'מכין קובץ...';
 
     try {
       const dateRange = (q, field) => {
-        if (filterState.from) q = q.gte(field, filterState.from);
-        if (filterState.to) q = q.lte(field, filterState.to);
+        if (snap.from) q = q.gte(field, snap.from);
+        if (snap.to) q = q.lte(field, snap.to);
         return q;
+      };
+      // every answer is checked and every row is read: a failed read stops the file, it is never printed as an empty
+      // section, and more than 1,000 rows are all in
+      const must = async (what, makeQuery) => {
+        const { data, error } = await sgpFetchAll(makeQuery);
+        if (error) throw new Error(`נכשלה טעינת ${what}: ${error.message}`);
+        return data;
       };
 
       const sections = [];
+      // several sites in one file: every section says which site a row is from
+      const push = s => sections.push({ ...s, ...sgpWithSiteColumn(s.columns, s.rows, snap.siteIds, siteNameById) });
 
       // Reuse the same per-module column definitions already used for individual exports
       for (const key of ['concrete_pours', 'rebar_deliveries', 'prestressed_slabs', 'price_quotes',
                           'vendor_contractors', 'vendor_suppliers', 'vendor_equipment', 'vendor_materials',
                           'qc_preliminary', 'qc_inprocess', 'facility_file']) {
         const cfg = REPORTS[key];
-        let q = sb.from(cfg.table || key).select('*').in('site_id', filterState.siteIds);
-        if (cfg.staticFilter) q = q.eq(cfg.staticFilter.column, cfg.staticFilter.value);
-        q = dateRange(q, cfg.dateField).order(cfg.dateField, { ascending: false });
-        const { data } = await q;
-        sections.push({ title: cfg.title, columns: cfg.columns, rows: data || [], ico: cfg.ico });
+        let rows = await must(cfg.title, () => {
+          let q = sb.from(cfg.table || key).select('*').in('site_id', snap.siteIds);
+          if (cfg.staticFilter) q = q.eq(cfg.staticFilter.column, cfg.staticFilter.value);
+          return dateRange(q, cfg.dateField).order(cfg.dateField, { ascending: false });
+        });
+        if (key === 'rebar_deliveries' || key === 'prestressed_slabs') {
+          rows = reportRowsWithDeliveryDates(key, rows, await reportDocsFor(cfg.table || key, rows.map(r => r.id)));
+        }
+        push({ title: cfg.title, columns: cfg.columns, rows, ico: cfg.ico });
       }
 
       // Exceptions
-      {
-        const { data } = await dateRange(sb.from('exceptions').select('*').in('site_id', filterState.siteIds), 'exception_date').order('exception_date', { ascending: false });
-        sections.push({
-          title: 'חריגים — עבודות נוספות', ico: 'exceptions',
-          columns: [
-            { key: 'exception_date', label: 'תאריך', type: 'date' },
-            { key: 'direction', label: 'כיוון', type: 'text' },
-            { key: 'party_name', label: 'מול', type: 'text' },
-            { key: 'description', label: 'העבודה', type: 'text' },
-            { key: 'instructed_by', label: 'הוראה', type: 'text' },
-            { key: 'claimed_amount', label: 'נדרש ₪', type: 'number', total: true },
-            { key: 'approved_amount', label: 'אושר ₪', type: 'number', total: true },
-            { key: 'status', label: 'סטטוס', type: 'text' },
-          ],
-          rows: data || [],
-        });
-      }
+      push({
+        title: 'חריגים — עבודות נוספות', ico: 'exceptions',
+        columns: [
+          { key: 'exception_date', label: 'תאריך', type: 'date' },
+          { key: 'direction', label: 'כיוון', type: 'text' },
+          { key: 'party_name', label: 'מול', type: 'text' },
+          { key: 'description', label: 'העבודה', type: 'text' },
+          { key: 'instructed_by', label: 'הוראה', type: 'text' },
+          { key: 'claimed_amount', label: 'נדרש ₪', type: 'number', total: true },
+          { key: 'approved_amount', label: 'אושר ₪', type: 'number', total: true },
+          { key: 'status', label: 'סטטוס', type: 'text' },
+        ],
+        rows: await must('חריגים', () => dateRange(sb.from('exceptions').select('*').in('site_id', snap.siteIds), 'exception_date').order('exception_date', { ascending: false })),
+      });
 
-      // Correspondence (consultants/planners)
-      {
-        const { data } = await dateRange(sb.from('correspondence').select('*').in('site_id', filterState.siteIds), 'entry_date').order('entry_date', { ascending: false });
-        sections.push({
-          title: 'אישורי ועדכוני יועצים ומתכננים', ico: 'correspondence',
-          columns: [
-            { key: 'entry_date', label: 'תאריך', type: 'date' },
-            { key: 'party', label: 'גורם מקצועי', type: 'text' },
-            { key: 'category', label: 'קטגוריה', type: 'text' },
-            { key: 'subject', label: 'נושא', type: 'text' },
-            { key: 'body', label: 'תוכן', type: 'text' },
-          ],
-          rows: data || [],
-        });
-      }
+      // Correspondence (consultants/planners): the text is long, so it is shown whole (cards), not cut to fit a cell
+      push({
+        title: 'אישורי ועדכוני יועצים ומתכננים', ico: 'correspondence', layout: 'cards', cardTitleKey: 'subject',
+        columns: [
+          { key: 'entry_date', label: 'תאריך', type: 'date' },
+          { key: 'party', label: 'גורם מקצועי', type: 'text' },
+          { key: 'category', label: 'קטגוריה', type: 'text' },
+          { key: 'subject', label: 'נושא', type: 'text' },
+          { key: 'body', label: 'תוכן', type: 'text' },
+        ],
+        rows: await must('יועצים ומתכננים', () => dateRange(sb.from('correspondence').select('*').in('site_id', snap.siteIds), 'entry_date').order('entry_date', { ascending: false })),
+      });
 
-      // Weekly meetings
-      {
-        const { data } = await dateRange(sb.from('weekly_meetings').select('*').in('site_id', filterState.siteIds), 'meeting_date').order('meeting_date', { ascending: false });
-        sections.push({
-          title: 'סיכומי ישיבות שבועיות', ico: 'meetings',
-          columns: [
-            { key: 'meeting_date', label: 'תאריך', type: 'date' },
-            { key: 'attendees', label: 'משתתפים', type: 'text' },
-            { key: 'summary', label: 'סיכום', type: 'text' },
-          ],
-          rows: data || [],
-        });
-      }
+      // Weekly meetings: a summary is read to the end, so it is shown whole (cards), as in the single export
+      push({
+        title: 'סיכומי ישיבות שבועיות', ico: 'meetings', layout: 'cards', cardTitleKey: 'meeting_date',
+        columns: [
+          { key: 'meeting_date', label: 'תאריך', type: 'date' },
+          { key: 'attendees', label: 'משתתפים', type: 'text' },
+          { key: 'summary', label: 'סיכום', type: 'text' },
+        ],
+        rows: await must('סיכומי ישיבות', () => dateRange(sb.from('weekly_meetings').select('*').in('site_id', snap.siteIds), 'meeting_date').order('meeting_date', { ascending: false })),
+      });
 
       // Tasks (with assignee names resolved)
       {
-        const { data: taskRows } = await sb.from('tasks').select('*').in('site_id', filterState.siteIds).or(TASKS_ON_BOARD).order('sort_order', { ascending: true });
-        const assigneeIds = [...new Set((taskRows || []).map(t => t.assignee_id).filter(Boolean))];
+        const taskRows = await must('משימות', () => sb.from('tasks').select('*').in('site_id', snap.siteIds).or(TASKS_ON_BOARD).order('sort_order', { ascending: true }));
+        const assigneeIds = [...new Set(taskRows.map(t => t.assignee_id).filter(Boolean))];
         let names = {};
         if (assigneeIds.length) {
-          const { data: people } = await sb.from('profiles').select('id, full_name, username').in('id', assigneeIds);
-          (people || []).forEach(p => { names[p.id] = p.full_name || p.username; });
+          const people = await must('שמות האחראים', () => sb.from('profiles').select('id, full_name, username').in('id', assigneeIds));
+          people.forEach(p => { names[p.id] = p.full_name || p.username; });
         }
         const STATUS_LABELS = { todo: 'לביצוע', in_progress: 'בתהליך', done: 'הושלם' };
-        const rows = (taskRows || []).map(t => ({ ...t, assignee_name: names[t.assignee_id] || '—', status_label: STATUS_LABELS[t.status] || t.status }));
-        sections.push({
+        const rows = taskRows.map(t => ({ ...t, assignee_name: names[t.assignee_id] || '—', status_label: STATUS_LABELS[t.status] || t.status }));
+        push({
           title: 'משימות', ico: 'tasks',
           columns: [
             { key: 'title', label: 'כותרת', type: 'text' },
@@ -583,8 +619,7 @@
         });
       }
 
-      const siteNames = sitesCache.filter(s => filterState.siteIds.includes(s.id)).map(s => s.name);
-      const opts = { sections, siteNames, periodText: currentPeriodText(), fileTitle: 'דוח מערכת מלא' };
+      const opts = { sections, siteNames: snapNames, periodText: periodTextOf(snap), fileTitle: 'דוח מערכת מלא' };
       await (format === 'xlsx' ? sgpExportFullSystemExcel(opts) : sgpExportFullSystem(opts));
     } catch (err) {
       toast('שגיאה: ' + err.message, 'error');
@@ -608,7 +643,7 @@
       btn.disabled = true; btn.textContent = 'מכין דוח...';
       try {
         await sgpWeeklyQualityReport({
-          siteIds: filterState.siteIds, siteNames: sitesCache.filter(s => filterState.siteIds.includes(s.id)).map(s => s.name),
+          siteIds: filterState.siteIds, siteNames: sitesCache.filter(s => filterState.siteIds.includes(s.id)).map(s => s.name), siteNameOf: siteNameById,
           from: document.getElementById('weekFrom').value, to: document.getElementById('weekTo').value,
         });
       } catch (err) { console.error(err); toast('שגיאה בהפקת הדוח: ' + err.message, 'error'); }
@@ -618,116 +653,133 @@
 
   document.querySelectorAll('[data-export]').forEach(btn => {
     btn.addEventListener('click', async () => {
-      if (!filterState.siteIds.length) { toast('בחרו לפחות אתר אחד', 'error'); return; }
+      const snap = { siteIds: [...filterState.siteIds], from: filterState.from, to: filterState.to };
+      if (!snap.siteIds.length) { toast('בחרו לפחות אתר אחד', 'error'); return; }
       btn.disabled = true;
-      const key = btn.dataset.export;
-      const cfg = REPORTS[key];
-      const table = cfg.table || key;
-      let q = sb.from(table).select('*').in('site_id', filterState.siteIds);
-      if (cfg.staticFilter) q = q.eq(cfg.staticFilter.column, cfg.staticFilter.value);
-      if (filterState.from) q = q.gte(cfg.dateField, filterState.from);
-      if (filterState.to) q = q.lte(cfg.dateField, filterState.to);
-      q = q.order(cfg.dateField, { ascending: false });
-      const { data, error } = await q;
-      if (error) { btn.disabled = false; toast('שגיאה: ' + error.message, 'error'); return; }
-
-      let rows = data || [];
-      let columns = cfg.columns;
-      if (filterState.siteIds.length > 1) {
-        rows = rows.map(r => ({ ...r, _site_name: siteNameById(r.site_id) }));
-        columns = [{ key: '_site_name', label: 'אתר', type: 'text' }, ...cfg.columns];
-      }
-
-      if (rows.length) {
-        const ids = rows.map(r => r.id);
-        const { data: docs } = await sb.from('documents')
-          .select('linked_record_id, file_path, file_name, document_date, doc_type')
-          .eq('linked_table', table)
-          .in('linked_record_id', ids);
-
-        const byRecord = {};
-        (docs || []).forEach(d => {
-          (byRecord[d.linked_record_id] ||= []).push({ name: d.file_name, date: d.document_date, docType: d.doc_type });
+      try {
+        const key = btn.dataset.export;
+        const cfg = REPORTS[key];
+        const table = cfg.table || key;
+        const { data, error } = await sgpFetchAll(() => {
+          let q = sb.from(table).select('*').in('site_id', snap.siteIds);
+          if (cfg.staticFilter) q = q.eq(cfg.staticFilter.column, cfg.staticFilter.value);
+          if (snap.from) q = q.gte(cfg.dateField, snap.from);
+          if (snap.to) q = q.lte(cfg.dateField, snap.to);
+          return q.order(cfg.dateField, { ascending: false });
         });
+        if (error) { toast('שגיאה: ' + error.message, 'error'); return; }
 
-        if (docs && docs.length) {
-          rows = rows.map(r => ({ ...r, _docs: byRecord[r.id] || [] }));
-          columns = [...columns, { key: '_docs', label: 'מסמכים', type: 'docs' }];
+        let rows = data;
+        let columns = cfg.columns;
+        if (snap.siteIds.length > 1) {
+          rows = rows.map(r => ({ ...r, _site_name: siteNameById(r.site_id) }));
+          columns = [{ key: '_site_name', label: 'אתר', type: 'text' }, ...cfg.columns];
         }
 
-        // For rebar and slabs: the real delivery dates live per-shipment on the
-        // delivery-note files (an order can be split across several trucks), so a
-        // single record-level delivery_date is often stale/misleading. Compute the
-        // actual dates from the attached delivery notes instead.
-        if (key === 'rebar_deliveries' || key === 'prestressed_slabs') {
-          rows = rows.map(r => {
-            const noteDocs = (byRecord[r.id] || []).filter(d => d.docType === 'delivery_note' && d.date);
-            const dates = [...new Set(noteDocs.map(d => d.date))].sort();
-            const summary = dates.length ? dates.map(fmtDate).join(', ') : (r.delivery_date ? fmtDate(r.delivery_date) : null);
-            return { ...r, _delivery_dates: summary };
+        if (rows.length) {
+          const docs = await reportDocsFor(table, rows.map(r => r.id));
+          const byRecord = {};
+          docs.forEach(d => {
+            (byRecord[d.linked_record_id] ||= []).push({ name: d.file_name, date: d.document_date, docType: d.doc_type });
           });
+          if (docs.length) {
+            rows = rows.map(r => ({ ...r, _docs: byRecord[r.id] || [] }));
+            columns = [...columns, { key: '_docs', label: 'מסמכים', type: 'docs' }];
+          }
+          rows = reportRowsWithDeliveryDates(key, rows, docs);
         }
-      }
 
-      btn.disabled = false;
-      await exportReport(btn.dataset.format, { title: cfg.title, columns, rows, ico: cfg.ico });
+        await exportReport(btn.dataset.format, { title: cfg.title, columns, rows, ico: cfg.ico,
+          siteNames: sitesCache.filter(s => snap.siteIds.includes(s.id)).map(s => s.name), periodText: periodTextOf(snap) });
+      } catch (err) {
+        toast('שגיאה: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
     });
   });
 
+  // Every refresh takes a number and reads with a copy of the filters: a slow answer for an earlier site list can no longer
+  // replace a newer one, and a summary's export is labelled with the sites and period its numbers were read with.
+  let summarySeq = 0;
+  const SUMMARY_BUTTONS = ['exportConcreteSummary', 'exportConcreteSummaryXlsx', 'exportRebarSummary', 'exportRebarSummaryXlsx'];
   async function refreshSummaries() {
-    if (!filterState.siteIds.length) {
+    const seq = ++summarySeq;
+    const snap = { siteIds: [...filterState.siteIds], from: filterState.from, to: filterState.to };
+    // the old exports are switched off until the new numbers are in
+    SUMMARY_BUTTONS.forEach(id => { document.getElementById(id).disabled = true; });
+    if (!snap.siteIds.length) {
       document.getElementById('concreteSummary').innerHTML = '<p style="color:var(--steel);">בחרו לפחות אתר אחד</p>';
       document.getElementById('rebarSummary').innerHTML = '<p style="color:var(--steel);">בחרו לפחות אתר אחד</p>';
       return;
     }
+    const snapNames = sitesCache.filter(s => snap.siteIds.includes(s.id)).map(s => s.name);
+    const snapPeriod = periodTextOf(snap);
+    const failed = (host, error) => { document.getElementById(host).innerHTML = `<p style="color:var(--danger);">שגיאה בטעינת הנתונים: ${esc(error.message)}</p>`; };
 
-    let cq = sb.from('concrete_pours').select('pour_date, volume_m3, site_id').in('site_id', filterState.siteIds);
-    if (filterState.from) cq = cq.gte('pour_date', filterState.from);
-    if (filterState.to) cq = cq.lte('pour_date', filterState.to);
-    const { data: pours } = await cq;
-    const byMonth = {};
-    (pours || []).forEach(p => {
-      if (!p.pour_date) return;
-      const month = p.pour_date.slice(0, 7);
-      byMonth[month] = (byMonth[month] || 0) + (Number(p.volume_m3) || 0);
+    const { data: pours, error: cErr } = await sgpFetchAll(() => {
+      let cq = sb.from('concrete_pours').select('pour_date, volume_m3, site_id').in('site_id', snap.siteIds);
+      if (snap.from) cq = cq.gte('pour_date', snap.from);
+      if (snap.to) cq = cq.lte('pour_date', snap.to);
+      return cq;
     });
-    const months = Object.keys(byMonth).sort();
-    document.getElementById('concreteSummary').innerHTML = months.length
-      ? `<div class="table-wrap"><table><thead><tr><th>חודש</th><th>נפח כולל (מ\"ק)</th></tr></thead><tbody>${
-          months.map(m => `<tr><td>${m}</td><td>${fmtNum(byMonth[m])}</td></tr>`).join('')
-        }</tbody></table></div>`
-      : '<p class="empty-state">אין נתונים תואמים לסינון</p>';
+    if (seq !== summarySeq) return;
+    if (cErr) failed('concreteSummary', cErr);
+    else {
+      const byMonth = {};
+      pours.forEach(p => {
+        if (!p.pour_date) return;
+        const month = p.pour_date.slice(0, 7);
+        byMonth[month] = (byMonth[month] || 0) + (Number(p.volume_m3) || 0);
+      });
+      const months = Object.keys(byMonth).sort();
+      document.getElementById('concreteSummary').innerHTML = months.length
+        ? `<div class="table-wrap"><table><thead><tr><th>חודש</th><th>נפח כולל (מ\"ק)</th></tr></thead><tbody>${
+            months.map(m => `<tr><td>${m}</td><td>${fmtNum(byMonth[m])}</td></tr>`).join('')
+          }</tbody></table></div>`
+        : '<p class="empty-state">אין נתונים תואמים לסינון</p>';
 
-    const concreteSummary = {
-      title: 'סיכום נפחי יציקות בטון לפי חודש', ico: 'concrete',
-      columns: [{ key: 'month', label: 'חודש', type: 'text' }, { key: 'total', label: 'נפח כולל (מ\"ק)', type: 'number', digits: 2, total: true }],
-      rows: months.map(m => ({ month: m, total: byMonth[m] })),
-    };
-    document.getElementById('exportConcreteSummary').onclick = () => exportReport('pdf', concreteSummary);
-    document.getElementById('exportConcreteSummaryXlsx').onclick = () => exportReport('xlsx', concreteSummary);
+      const concreteSummary = {
+        title: 'סיכום נפחי יציקות בטון לפי חודש', ico: 'concrete', siteNames: snapNames, periodText: snapPeriod,
+        columns: [{ key: 'month', label: 'חודש', type: 'text' }, { key: 'total', label: 'נפח כולל (מ\"ק)', type: 'number', digits: 2, total: true }],
+        rows: months.map(m => ({ month: m, total: byMonth[m] })),
+      };
+      document.getElementById('exportConcreteSummary').onclick = () => exportReport('pdf', concreteSummary);
+      document.getElementById('exportConcreteSummaryXlsx').onclick = () => exportReport('xlsx', concreteSummary);
+      document.getElementById('exportConcreteSummary').disabled = false;
+      document.getElementById('exportConcreteSummaryXlsx').disabled = false;
+    }
 
-    let rq = sb.from('rebar_deliveries').select('supplier, weight_kg, order_date, site_id').in('site_id', filterState.siteIds);
-    if (filterState.from) rq = rq.gte('order_date', filterState.from);
-    if (filterState.to) rq = rq.lte('order_date', filterState.to);
-    const { data: rebar } = await rq;
-    const bySupplier = {};
-    (rebar || []).forEach(r => {
-      bySupplier[r.supplier] = (bySupplier[r.supplier] || 0) + (Number(r.weight_kg) || 0);
+    const { data: rebar, error: rErr } = await sgpFetchAll(() => {
+      let rq = sb.from('rebar_deliveries').select('supplier, weight_kg, order_date, site_id').in('site_id', snap.siteIds);
+      if (snap.from) rq = rq.gte('order_date', snap.from);
+      if (snap.to) rq = rq.lte('order_date', snap.to);
+      return rq;
     });
-    const suppliers = Object.keys(bySupplier).sort();
-    document.getElementById('rebarSummary').innerHTML = suppliers.length
-      ? `<div class="table-wrap"><table><thead><tr><th>ספק</th><th>משקל כולל (ק\"ג)</th></tr></thead><tbody>${
-          suppliers.map(s => `<tr><td>${esc(s)}</td><td>${fmtNum(bySupplier[s], 0)}</td></tr>`).join('')
-        }</tbody></table></div>`
-      : '<p class="empty-state">אין נתונים תואמים לסינון</p>';
+    if (seq !== summarySeq) return;
+    if (rErr) failed('rebarSummary', rErr);
+    else {
+      const bySupplier = {};
+      rebar.forEach(r => {
+        bySupplier[r.supplier] = (bySupplier[r.supplier] || 0) + (Number(r.weight_kg) || 0);
+      });
+      const suppliers = Object.keys(bySupplier).sort();
+      document.getElementById('rebarSummary').innerHTML = suppliers.length
+        ? `<div class="table-wrap"><table><thead><tr><th>ספק</th><th>משקל כולל (ק\"ג)</th></tr></thead><tbody>${
+            suppliers.map(s => `<tr><td>${esc(s)}</td><td>${fmtNum(bySupplier[s], 0)}</td></tr>`).join('')
+          }</tbody></table></div>`
+        : '<p class="empty-state">אין נתונים תואמים לסינון</p>';
 
-    const rebarSummary = {
-      title: 'סיכום משקל ברזל לפי ספק', ico: 'rebar',
-      columns: [{ key: 'supplier', label: 'ספק', type: 'text' }, { key: 'total', label: 'משקל כולל (ק\"ג)', type: 'number', digits: 0, total: true }],
-      rows: suppliers.map(s => ({ supplier: s, total: bySupplier[s] })),
-    };
-    document.getElementById('exportRebarSummary').onclick = () => exportReport('pdf', rebarSummary);
-    document.getElementById('exportRebarSummaryXlsx').onclick = () => exportReport('xlsx', rebarSummary);
+      const rebarSummary = {
+        title: 'סיכום משקל ברזל לפי ספק', ico: 'rebar', siteNames: snapNames, periodText: snapPeriod,
+        columns: [{ key: 'supplier', label: 'ספק', type: 'text' }, { key: 'total', label: 'משקל כולל (ק\"ג)', type: 'number', digits: 0, total: true }],
+        rows: suppliers.map(s => ({ supplier: s, total: bySupplier[s] })),
+      };
+      document.getElementById('exportRebarSummary').onclick = () => exportReport('pdf', rebarSummary);
+      document.getElementById('exportRebarSummaryXlsx').onclick = () => exportReport('xlsx', rebarSummary);
+      document.getElementById('exportRebarSummary').disabled = false;
+      document.getElementById('exportRebarSummaryXlsx').disabled = false;
+    }
   }
 
   // Cap on how many documents the attachments panel loads at once (each one costs a

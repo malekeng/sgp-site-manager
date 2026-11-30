@@ -135,7 +135,7 @@ const CT_ICON = {
   });
 
   const PRIORITY_LABELS = { low: 'נמוכה', medium: 'בינונית', high: 'גבוהה' };
-  let completingTaskId = null;
+  let completingTaskId = null, completing = false;
 
   function esc(s) {
     if (s === null || s === undefined) return '';
@@ -207,6 +207,7 @@ const CT_ICON = {
   }
 
   function openCompleteModal(taskId) {
+    if (completing) return;   // a task is being saved: the window is not switched to another one
     completingTaskId = taskId;
     document.getElementById('completeForm').reset();
     document.getElementById('completeFormMsg').className = 'msg';
@@ -223,26 +224,32 @@ const CT_ICON = {
     e.preventDefault();
     const msgEl = document.getElementById('completeFormMsg');
     msgEl.className = 'msg';
+    // the task and the photo are taken now, before anything is awaited: what is saved is what was on screen at the press
+    const taskId = completingTaskId;
+    const photoFile = document.getElementById('completePhotoInput').files[0];
+    if (!taskId || completing) return;
     const submitBtn = e.target.querySelector('[type=submit]');
     submitBtn.disabled = true;
+    completing = true;
 
     try {
-      const { data: task, error: taskErr } = await sb.from('tasks').select('site_id').eq('id', completingTaskId).single();
+      const { data: task, error: taskErr } = await sb.from('tasks').select('site_id').eq('id', taskId).single();
       if (taskErr) throw taskErr;
 
+      // the completion is a new version of the task (updated_at), so an editor that opened it earlier cannot reopen it by saving
+      const doneAt = new Date().toISOString();
       const { error: updateErr } = await sb.from('tasks')
-        .update({ status: 'done', completed_at: new Date().toISOString() })
-        .eq('id', completingTaskId);
+        .update({ status: 'done', completed_at: doneAt, updated_by: session.user.id, updated_at: doneAt })
+        .eq('id', taskId);
       if (updateErr) throw updateErr;
 
-      const photoFile = document.getElementById('completePhotoInput').files[0];
       if (photoFile) {
         // The task is already marked done above. If only the photo fails, say exactly
         // that — a generic error made it look like nothing saved, so contractors would
         // submit again and upload the same photo twice.
         try {
           const ext = photoFile.name.split('.').pop();
-          const path = `${task.site_id}/tasks/${completingTaskId}/${Date.now()}.${ext}`;
+          const path = `${task.site_id}/tasks/${taskId}/${Date.now()}.${ext}`;
           const { error: upErr } = await sb.storage.from('documents').upload(path, photoFile);
           if (upErr) throw upErr;
 
@@ -254,7 +261,7 @@ const CT_ICON = {
             file_name: photoFile.name,
             file_size: photoFile.size,
             linked_table: 'tasks',
-            linked_record_id: completingTaskId,
+            linked_record_id: taskId,
             uploaded_by: session.user.id,
           });
           if (dbErr) {
@@ -279,6 +286,7 @@ const CT_ICON = {
       msgEl.className = 'msg show error';
     } finally {
       submitBtn.disabled = false;
+      completing = false;
     }
   });
 

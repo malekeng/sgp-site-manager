@@ -154,6 +154,7 @@
 
 <script src="js/supabase-client.js"></script>
 <script src="js/policies.js"></script>
+<script src="js/page-helpers.js"></script>
 <script src="js/app.js"></script>
 <script src="js/doc-insights.js"></script>
 <script src="js/rebar-calc.js"></script>
@@ -352,9 +353,14 @@ function greetingByHour() {
 
     document.getElementById('removeCoverBtn')?.addEventListener('click', async () => {
       if (!confirm('להסיר את תמונת האתר?')) return;
-      if (site.cover_path) await sb.storage.from('documents').remove([site.cover_path]).catch(() => {});
+      // the reference goes first (as when a picture is replaced): if clearing it fails, the picture is still there and still shown
+      const oldCover = site.cover_path;
       const { error } = await sb.from('sites').update({ cover_path: null }).eq('id', site.id);
       if (error) { toast('שגיאה: ' + error.message, 'error'); return; }
+      if (oldCover) {
+        const { error: rmErr } = await sb.storage.from('documents').remove([oldCover]);
+        if (rmErr) console.warn('התמונה הישנה לא נמחקה:', rmErr.message);
+      }
       site.cover_path = null;
       await applyCover(null);
       toast('התמונה הוסרה', 'success');
@@ -409,6 +415,9 @@ function greetingByHour() {
 
   async function loadAttention() {
     const items = [];
+    // every query of this list is watched: a check that could not be loaded must not look like "nothing to report"
+    const failed = [];
+    const db = sgpTrackFailures(sb, failed);
 
     // What the attached documents say (js/doc-insights.js): a pour whose lab result fails,
     // whose 28-day result is late, whose notes do not match the form… Each opens its record.
@@ -425,8 +434,8 @@ function greetingByHour() {
     const docItems = [];
     await Promise.all(DOC_SOURCES.map(async src => {
       const [{ data: recs }, { data: docs }] = await Promise.all([
-        sb.from(src.table).select(src.cols).eq('site_id', site.id),
-        sb.from('documents').select('id, linked_record_id, doc_type, file_name, file_path, extracted')
+        db.from(src.table).select(src.cols).eq('site_id', site.id),
+        db.from('documents').select('id, linked_record_id, doc_type, file_name, file_path, extracted')
           .eq('site_id', site.id).eq('linked_table', src.table),
       ]);
       const byRec = {};
@@ -443,7 +452,7 @@ function greetingByHour() {
     }));
     docItems.sort((a, b) => a.rank - b.rank).forEach(it => items.push(it));
 
-    const { data: slabs } = await sb.from('prestressed_slabs')
+    const { data: slabs } = await db.from('prestressed_slabs')
       .select('id, delivery_date, supplier, quantity_m2, delivery_note_number, installed_date')
       .eq('site_id', site.id).is('installed_date', null)
       .order('delivery_date', { ascending: false });
@@ -459,9 +468,9 @@ function greetingByHour() {
     });
 
     const soonThreshold = new Date(); soonThreshold.setDate(soonThreshold.getDate() + 30);
-    const { data: expiring } = await sb.from('vendor_submissions')
+    const { data: expiring } = await db.from('vendor_submissions')
       .select('id, submission_type, name, valid_until')
-      .eq('site_id', site.id).not('valid_until', 'is', null).lte('valid_until', soonThreshold.toISOString().slice(0, 10))
+      .eq('site_id', site.id).not('valid_until', 'is', null).lte('valid_until', tadokLocalIso(soonThreshold))
       .order('valid_until', { ascending: true });
     (expiring || []).forEach(v => {
       const expired = new Date(v.valid_until) < new Date(new Date().toDateString());
@@ -472,10 +481,10 @@ function greetingByHour() {
       });
     });
 
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = tadokLocalIso(new Date());
     // extra-work claims waiting more than 30 days for a decision
-    const monthAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
-    const { data: waitingXw } = await sb.from('exceptions')
+    const monthAgo = tadokLocalIso(new Date(Date.now() - 30 * 86400000));
+    const { data: waitingXw } = await db.from('exceptions')
       .select('id, description, direction, party_name, claimed_amount, submitted_date')
       .eq('site_id', site.id).in('status', ['הוגש', 'בבדיקה']).lt('submitted_date', monthAgo)
       .order('submitted_date', { ascending: true });
@@ -486,8 +495,8 @@ function greetingByHour() {
     }));
 
     const [{ data: waiting }, { data: answers }] = await Promise.all([
-      sb.from('correspondence').select('id, subject, party, reply_due').eq('site_id', site.id).eq('direction', 'outgoing').lt('reply_due', todayIso),
-      sb.from('correspondence').select('reply_to').eq('site_id', site.id).eq('direction', 'incoming').not('reply_to', 'is', null),
+      db.from('correspondence').select('id, subject, party, reply_due').eq('site_id', site.id).eq('direction', 'outgoing').lt('reply_due', todayIso),
+      db.from('correspondence').select('reply_to').eq('site_id', site.id).eq('direction', 'incoming').not('reply_to', 'is', null),
     ]);
     const answered = new Set((answers || []).map(a => a.reply_to));
     (waiting || []).filter(w => !answered.has(w.id)).forEach(w => items.push({
@@ -498,7 +507,7 @@ function greetingByHour() {
 
     // failed checks not fixed yet (a fixed one carries its fix date), and checks still in
     // handling (e.g. waiting for a lab result) — those in orange, so they are not forgotten
-    const { data: failedQc } = await sb.from('quality_controls')
+    const { data: failedQc } = await db.from('quality_controls')
       .select('id, stage, subject, control_date, result, severity, planned_close_date, closed_date')
       .eq('site_id', site.id).in('result', ['לא תקין', 'בטיפול']).is('closed_date', null)
       .order('control_date', { ascending: false });
@@ -515,13 +524,13 @@ function greetingByHour() {
     });
 
     // rebar orders past their delivery date and not fully supplied (or not even sent yet)
-    const { data: lateOrders } = await sb.from('rebar_orders').select('id, order_no, name, required_date, status')
+    const { data: lateOrders } = await db.from('rebar_orders').select('id, order_no, name, required_date, status')
       .eq('site_id', site.id).lt('required_date', todayIso).order('required_date', { ascending: true });
     const late = (lateOrders || []).filter(o => !['complete', 'closed'].includes(o.status));
     if (late.length) {
       const [{ data: lines }, { data: got }] = await Promise.all([
-        sb.from('rebar_order_items').select('id, order_id, qty, unit_kg, total_kg').in('order_id', late.map(o => o.id)),
-        sb.from('rebar_receipt_items').select('item_id, qty_received').eq('site_id', site.id),
+        db.from('rebar_order_items').select('id, order_id, qty, unit_kg, total_kg').in('order_id', late.map(o => o.id)),
+        db.from('rebar_receipt_items').select('item_id, qty_received').eq('site_id', site.id),
       ]);
       late.forEach(o => {
         const own = (lines || []).filter(l => l.order_id === o.id);
@@ -539,11 +548,14 @@ function greetingByHour() {
     renderTileBadges();
 
     const host = document.getElementById('attentionList');
+    const warn = failed.length
+      ? `<p class="field-hint" style="display:block;color:var(--danger);margin-bottom:8px;">חלק מהבדיקות לא נטענו (${esc(failed[0])}) — הרשימה אינה מלאה. רעננו את העמוד.</p>` : '';
     if (!items.length) {
+      if (failed.length) { host.innerHTML = warn; return; }
       host.innerHTML = '<p class="all-clear"><img class="ico3d" src="icons/nav/done.webp" alt="" aria-hidden="true" width="22" height="22">אין פריטים שדורשים תשומת לב כרגע</p>';
       return;
     }
-    host.innerHTML = `<div class="attach-list">${items.slice(0, 10).map(it => `
+    host.innerHTML = warn + `<div class="attach-list">${items.slice(0, 10).map(it => `
       <a href="${it.href}" class="attach-item" style="text-decoration:none;color:inherit;">
         <span class="att-text">${ico3d(it.ico, 24)}${it.dot ? `<span class="sev-dot sev-${it.dot}"></span>` : ''}<span>${esc(it.text)}</span></span>
         <span style="color:var(--green-deep);font-weight:700;">←</span>
@@ -670,7 +682,7 @@ function greetingByHour() {
   document.getElementById('addProgressPhotoBtn').addEventListener('click', () => {
     document.getElementById('progressPhotoForm').reset();
     hideMsg(document.getElementById('progressPhotoMsg'));
-    document.querySelector('#progressPhotoForm [name=photo_date]').value = new Date().toISOString().slice(0, 10);
+    document.querySelector('#progressPhotoForm [name=photo_date]').value = tadokLocalIso(new Date());
     document.getElementById('progressPhotoModalBackdrop').classList.add('open');
   });
   document.getElementById('cancelProgressPhotoBtn').addEventListener('click', () => document.getElementById('progressPhotoModalBackdrop').classList.remove('open'));

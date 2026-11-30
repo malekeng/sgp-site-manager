@@ -337,7 +337,7 @@ async function initCrudPage(config) {
           <label>${f.label}${f.required ? ' *' : ''}</label>
           <select name="${f.key}" data-has-other="1" ${f.required ? 'required' : ''}>
             <option value="">בחר...</option>
-            ${opts.map(o => `<option value="${o}">${o}</option>`).join('')}
+            ${opts.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}
           </select>
           <input type="text" name="${f.key}__other" class="other-input" placeholder="הזינו ערך ידני..." style="display:none;margin-top:8px;">
         </div>`;
@@ -347,14 +347,14 @@ async function initCrudPage(config) {
         const fLabel = f.falseLabel || 'לא';
         return `<div class="field${full}"><label>${f.label}${f.required ? ' *' : ''}</label>
           <select name="${f.key}" ${f.required ? 'required' : ''}>
-            <option value="${tLabel}">${tLabel}</option>
-            <option value="${fLabel}">${fLabel}</option>
+            <option value="${esc(tLabel)}">${esc(tLabel)}</option>
+            <option value="${esc(fLabel)}">${esc(fLabel)}</option>
           </select></div>`;
       }
       if (f.type === 'datalist') {
         return `<div class="field${full}"><label>${f.label}${f.required ? ' *' : ''}</label>
           <input type="text" name="${f.key}" list="${f.key}_list" autocomplete="off" placeholder="בחרו או הקלידו ידנית" ${f.required ? 'required' : ''}>
-          <datalist id="${f.key}_list">${(f.options || []).map(o => `<option value="${o}">`).join('')}</datalist>
+          <datalist id="${f.key}_list">${(f.options || []).map(o => `<option value="${esc(o)}">`).join('')}</datalist>
           <div style="font-size:11px;color:var(--steel);margin-top:4px;">ניתן לבחור מהרשימה או להקליד ערך חופשי</div>
         </div>`;
       }
@@ -440,6 +440,8 @@ async function initCrudPage(config) {
   }
 
   function openModal(id) {
+    // a record is being saved: its window (and the attachment pickers in it) cannot be taken over by another record
+    if (state.saving) { toast('שמירה מתבצעת — המתינו רגע'); return; }
     // a page may open some records elsewhere (?open=, the documents dot): config.openRecord returns true then
     if (id && config.openRecord) {
       const row = state.rows.find(r => r.id === id);
@@ -516,11 +518,13 @@ async function initCrudPage(config) {
     modalBackdrop.classList.add('open');
   }
   function closeModal() { modalBackdrop.classList.remove('open'); document.dispatchEvent(new CustomEvent('sgp:modal-closed')); }
+  // the close buttons: not while a save is running (the save closes the window itself when it is done)
+  function userCloseModal() { if (state.saving) return; closeModal(); }
 
   document.getElementById('addBtn')?.addEventListener('click', () => openModal(null));
-  document.getElementById('closeModalBtn')?.addEventListener('click', closeModal);
-  document.getElementById('cancelBtn')?.addEventListener('click', closeModal);
-  modalBackdrop.addEventListener('click', e => { if (e.target === modalBackdrop) closeModal(); });
+  document.getElementById('closeModalBtn')?.addEventListener('click', userCloseModal);
+  document.getElementById('cancelBtn')?.addEventListener('click', userCloseModal);
+  modalBackdrop.addEventListener('click', e => { if (e.target === modalBackdrop) userCloseModal(); });
 
   formEl.addEventListener('submit', async e => {
     e.preventDefault();
@@ -560,6 +564,7 @@ async function initCrudPage(config) {
 
     const submitBtn = formEl.querySelector('[type=submit]');
     submitBtn.disabled = true;
+    state.saving = true;
 
     try {
       let recordId = state.editingId;
@@ -607,6 +612,7 @@ async function initCrudPage(config) {
       showMsg(formMsg, 'שגיאה: ' + err.message, 'error');
     } finally {
       submitBtn.disabled = false;
+      state.saving = false;
     }
   });
 
