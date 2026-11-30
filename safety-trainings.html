@@ -149,11 +149,15 @@
 
   async function load() {
     const { data, error } = await sb.from('safety_trainings')
-      .select('id, token, status, contractor_id, contractor_name, site_name, client_name, site_manager_name, training_date, submitted_at, created_at, created_by, safety_training_attendees(count)')
+      .select('id, status, contractor_id, contractor_name, site_name, client_name, site_manager_name, training_date, submitted_at, created_at, created_by, safety_training_attendees(count)')
       .eq('site_id', site.id)
       .order('created_at', { ascending: false });
     if (error) { toast('שגיאה: ' + error.message, 'error'); return; }
-    forms = data || [];
+    // the link's credential is not a column anyone can read: the company's own people get it from this function
+    const { data: toks, error: tokErr } = await sb.rpc('safety_training_tokens', { p_site: site.id });
+    if (tokErr) toast('שגיאה בקריאת קישורי הטפסים: ' + tokErr.message, 'error');
+    const tokenOf = new Map((toks || []).map(r => [r.id, r.token]));
+    forms = (data || []).map(f => ({ ...f, token: tokenOf.get(f.id) || '' }));
     render();
   }
 
@@ -233,12 +237,12 @@
       client_name: v('client_name'),
       site_manager_name: v('site_manager_name'),
       training_date: v('training_date'),
-    }).select('id, token, status, contractor_id, contractor_name, training_date, submitted_at, created_at, created_by').single();
+    }).select('id').single();
     btn.disabled = false;
     if (error) { showMsg(newMsg, 'השמירה נכשלה: ' + error.message, 'error'); return; }
     newModal.classList.remove('open');
     await load();
-    openShare(data);
+    openShare(forms.find(f => f.id === data.id));
   });
 
   // ---- send the link ----

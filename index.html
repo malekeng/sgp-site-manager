@@ -359,7 +359,7 @@ companySignupForm.addEventListener('submit', async e => {
   });
 
   setBusy(btn, btnText, false, '', 'שליחת בקשה');
-  if (error) { showErr(/tax_id_invalid/.test(error.message) ? TAX_ID_ERROR : 'שגיאה בשליחת הבקשה: ' + error.message); return; }
+  if (error) { showErr(/tax_id_invalid/.test(error.message) ? TAX_ID_ERROR : signupErrorText(error.message)); return; }
   companySignupForm.reset();
   showOk('הבקשה נשלחה. נחזור אליכם במייל לאחר הבדיקה.');
 });
@@ -522,7 +522,7 @@ signupForm.addEventListener('submit', async e => {
 
   setBusy(btn, btnText, false, '', 'שליחת בקשה');
   if (error) {
-    showErr('שגיאה בשליחת הבקשה: ' + error.message);
+    showErr(signupErrorText(error.message));
     return;
   }
 
@@ -530,6 +530,13 @@ signupForm.addEventListener('submit', async e => {
   showScreen(loginForm);
   showOk(`הבקשה נשלחה לחברה עם הקוד ${orgSlug}. אם הקוד נכון, תקבלו מייל הזמנה לאחר אישור.`);
 });
+
+// what the two public request functions answer, in words (2026-11-30: they now check sizes and volume)
+function signupErrorText(msg) {
+  if (/request_invalid/.test(msg)) return 'אחד הפרטים אינו תקין — בדקו את כתובת המייל ואת אורך השדות';
+  if (/signup_busy/.test(msg)) return 'יש כרגע יותר מדי בקשות ממתינות. נסו שוב בעוד שעה';
+  return 'שגיאה בשליחת הבקשה: ' + msg;
+}
 
 // ===== Handle a click-through link from the invite/recovery email =====
 // Supabase can send either a plain code (typed manually, handled above) or a
