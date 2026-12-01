@@ -180,8 +180,9 @@ function greetingByHour() {
     const bar = document.createElement('div');
     bar.className = 'card';
     bar.style.cssText = 'background:#FFF6E0;border-color:#F0C36D;';
-    bar.innerHTML = `<strong>תנאי השימוש ומדיניות הפרטיות מתעדכנים ב-${esc(fmtDate(policyNotice.effective))}.</strong>
-      ${esc(policyNotice.summary || '')} <a href="terms.html" target="_blank" rel="noopener">לקריאה</a>`;
+    const what = (policyNotice.terms !== TADOK_POLICY.terms ? 'תנאי השימוש, ' : '') + 'מדיניות הפרטיות ונספח עיבוד המידע';
+    bar.innerHTML = `<strong>${what} מתעדכנים ב-${esc(fmtDate(policyNotice.effective))}.</strong>
+      ${esc(policyNotice.summary || '')} לקריאה: <a href="privacy.html" target="_blank" rel="noopener">מדיניות הפרטיות</a> · <a href="dpa.html" target="_blank" rel="noopener">נספח עיבוד המידע</a>`;
     document.querySelector('main.page').prepend(bar);
   }
   // A closing notice from the platform operator, shown to the company's owners and admins.

@@ -41,7 +41,10 @@ const TADOK_POLICY = { terms: '2026-09-30', privacy: '2026-09-30' };
 
 // A material change announced in advance (the terms promise owners 30 days' notice):
 // { terms: 'YYYY-MM-DD', privacy: 'YYYY-MM-DD', effective: 'YYYY-MM-DD', summary: 'מה משתנה' }, or null.
-const TADOK_POLICY_UPCOMING = null;
+const TADOK_POLICY_UPCOMING = {
+  terms: '2026-09-30', privacy: '2026-12-31', effective: '2026-12-31',
+  summary: 'מוסיפים לרשימת ספקי המשנה שני ספקים שכבר משמשים את המערכת: Cloudflare (קליטת הדוא"ל הנכנס) ו-Resend (שליחת הודעות המערכת, מאירלנד). אין שינוי באופן השימוש במידע.',
+};
 
 function tadokLocalIso(d) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
