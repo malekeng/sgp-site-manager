@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>חתימה על טופס בטיחות | TADOK</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<meta name="theme-color" content="#0E1A20">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/safety-forms.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+</head>
+<body>
+
+<main class="sfs">
+  <div id="sfsHead"><div class="loading-overlay"><div class="spinner"></div></div></div>
+  <div id="sfsSign" class="card" hidden>
+    <div class="card-header"><h2 id="sfsWho"></h2></div>
+    <p class="sfm-status">עברו על הטופס שלמטה. החתימה מאשרת אותו כפי שהוא מוצג, ואפשר לחתום פעם אחת.</p>
+    <div id="sfsMsg" class="msg"></div>
+    <canvas class="sfm-pad" id="sfsPad" aria-label="משטח חתימה"></canvas>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-primary" id="sfsOk">אישור וחתימה</button>
+      <button type="button" class="btn btn-outline" id="sfsClear">ניקוי</button>
+    </div>
+  </div>
+  <div class="modal-actions" id="sfsTools" hidden>
+    <button type="button" class="btn btn-outline" id="sfsPdf">הורדת PDF</button>
+  </div>
+  <div class="sfm-preview" id="sfsPages"></div>
+  <footer data-app-footer class="sfm-note"></footer>
+</main>
+
+<script src="js/supabase-client.js"></script>
+<script src="js/policies.js"></script>
+<script src="js/signature-pad.js"></script>
+<script src="js/safety-forms-defs.js"></script>
+<script src="js/safety-forms-core.js"></script>
+<script src="js/safety-forms-render.js"></script>
+<script>
+// A signer without an account: the personal link is the only door (database functions safety_form_open /
+// safety_form_link_sign, and the template through safety-library with the same token). Nothing else is read.
+(async function () {
+  const $ = id => document.getElementById(id);
+  const e = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const token = new URLSearchParams(location.search).get('t') || '';
+  const fail = text => { $('sfsHead').innerHTML = `<h1>${e(text)}</h1><p class="sfm-status">בקשו קישור חדש ממי ששלח לכם אותו.</p>`; $('sfsSign').hidden = true; };
+  let data = null, def = null, pad = null, drawn = 0;
+
+  const messages = { safety_already_signed: 'המקום הזה כבר נחתם', safety_not_waiting: 'הטופס עדיין לא נשלח לחתימה', safety_not_found: 'הקישור אינו תקף', safety_signature: 'החתימה לא נקלטה, נסו שוב' };
+
+  async function load() {
+    if (!/^[0-9a-f]{64}$/.test(token)) return fail('הקישור אינו תקף');
+    const { data: d, error } = await sb.rpc('safety_form_open', { p_token: token });
+    if (error) return fail('טעינת הטופס נכשלה');
+    if (!d) return fail('הקישור אינו תקף');
+    data = d;
+    def = SF_FORMS[d.form.form_key];
+    if (!def) return fail('הטופס אינו מוכר');
+    $('sfsHead').innerHTML = `<h1>${e(d.form.title)}</h1>
+      <p class="sfm-status">${e(d.company)} · אתר ${e(d.site)}</p>
+      <ul class="sfm-signers">${d.signers.map(s => `<li><span class="sfm-who"><strong>${e(s.role_label)}</strong><span>${e(s.signer_name || '')}</span></span>
+        ${s.signed_at ? '<span class="sfm-done">✓ נחתם</span>' : '<span class="sfm-status">טרם נחתם</span>'}</li>`).join('')}</ul>
+      ${d.me.signed_at ? '<div class="msg show success">החתימה שלכם נקלטה. אפשר לסגור את הדף או להוריד עותק.</div>'
+        : (d.form.status !== 'waiting' ? '<div class="msg show">הטופס אינו ממתין לחתימה כרגע.</div>' : '')}`;
+    const canSign = !d.me.signed_at && d.form.status === 'waiting';
+    $('sfsSign').hidden = !canSign;
+    $('sfsWho').textContent = `חתימה: ${d.me.role_label}${d.me.signer_name ? ' — ' + d.me.signer_name : ''}`;
+    if (canSign) { if (!pad) pad = sgpSignaturePad($('sfsPad')); pad.fit(); }
+    await drawPages();
+  }
+
+  const render = scale => sfFormPages(def, data.form.answers, data.signers, { token, scale });
+
+  async function drawPages() {
+    const seq = ++drawn, host = $('sfsPages');
+    host.innerHTML = '<div class="loading-overlay"><div class="spinner"></div></div>';
+    try {
+      const pages = await render(1.6);
+      if (seq !== drawn) return;
+      host.replaceChildren(...pages);
+      $('sfsTools').hidden = false;
+    } catch (err) { if (seq === drawn) host.innerHTML = `<p class="sfm-status">התצוגה לא נטענה: ${e(err.message)}</p>`; }
+  }
+
+  $('sfsClear').addEventListener('click', () => pad && pad.clear());
+  $('sfsOk').addEventListener('click', async ev => {
+    const btn = ev.currentTarget, msg = $('sfsMsg');
+    msg.className = 'msg';
+    if (!pad || pad.isEmpty()) { msg.textContent = 'צריך לחתום בתוך המסגרת'; msg.className = 'msg show error'; return; }
+    if (!$('sfsPages').querySelector('canvas')) { msg.textContent = 'המתינו שהטופס יוצג לפני החתימה'; msg.className = 'msg show error'; return; }
+    btn.disabled = true;
+    const { error } = await sb.rpc('safety_form_link_sign', { p_token: token, p_signature: pad.toDataURL() });
+    btn.disabled = false;
+    if (error && error.message !== 'safety_already_signed') { msg.textContent = messages[error.message] || ('השמירה נכשלה: ' + error.message); msg.className = 'msg show error'; return; }
+    await load();
+    window.scrollTo(0, 0);
+  });
+  $('sfsPdf').addEventListener('click', async ev => {
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    try { sfSavePdf(await render(2.4), sfPdfName(data.form.title, data.site)); }
+    catch (err) { alert('יצירת ה-PDF נכשלה: ' + err.message); }
+    btn.disabled = false;
+  });
+  await load();
+})();
+</script>
+</body>
+</html>

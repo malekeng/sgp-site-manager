@@ -9,6 +9,8 @@ const COMPANY_EXPORT_PAGE = 1000;   // PostgREST returns at most this many rows 
 const COMPANY_EXPORT_SAFETY_COLUMNS = 'id, site_id, contractor_id, status, contractor_name, contractor_reg, site_name, client_name, ' +
   'site_manager_name, training_date, start_time, end_time, face_to_face, language, translation, topics, instructor_name, ' +
   'instructor_id_number, instructor_role, instructor_signed_on, instructor_signature, submitted_at, created_by, created_at, updated_by, updated_at';
+// the same for a safety form's signers: their link token is not readable either (migration 2026-12-05-safety-forms.sql)
+const COMPANY_EXPORT_SIGNER_COLUMNS = 'id, form_id, site_id, role_key, role_label, signer_name, position, signature, signed_at, signed_via, captured_by, created_at';
 const COMPANY_EXPORT_TABLES = [
   { table: 'concrete_pours', label: 'יציקות בטון' },
   { table: 'rebar_deliveries', label: 'משלוחי ברזל' },
@@ -36,6 +38,8 @@ const COMPANY_EXPORT_TABLES = [
   { table: 'site_notices', label: 'הודעות' },
   { table: 'safety_trainings', label: 'הדרכות בטיחות', columns: COMPANY_EXPORT_SAFETY_COLUMNS },
   { table: 'safety_training_attendees', label: 'משתתפי הדרכות בטיחות' },
+  { table: 'safety_forms', label: 'טפסי בטיחות' },
+  { table: 'safety_form_signers', label: 'חותמים על טפסי בטיחות', columns: COMPANY_EXPORT_SIGNER_COLUMNS },
   { table: 'documents', label: 'מסמכים מצורפים' },
 ];
 // A signature is a PNG kept as text: far over what one Excel cell takes, and no use in a cell. It goes into the ZIP as a
@@ -43,6 +47,7 @@ const COMPANY_EXPORT_TABLES = [
 const COMPANY_EXPORT_SIGNATURES = [
   { table: 'safety_trainings', column: 'instructor_signature', who: 'מדריך', nameColumn: 'instructor_name' },
   { table: 'safety_training_attendees', column: 'signature', who: 'משתתף', nameColumn: 'full_name' },
+  { table: 'safety_form_signers', column: 'signature', who: 'חותם', nameColumn: 'signer_name' },
 ];
 const COMPANY_EXPORT_CELL_MAX = 32000;   // Excel refuses a cell of more than 32,767 characters
 const COMPANY_EXPORT_LABEL = Object.fromEntries(COMPANY_EXPORT_TABLES.map(t => [t.table, t.label]));
@@ -71,6 +76,12 @@ function exportSignatureFiles(table, rows, siteName, used) {
     return { ...r, [spec.column]: path };
   });
   return { rows: out, files };
+}
+
+// the company's stamp (organizations.stamp_data) as a picture file, or null
+function exportStampFile(dataUrl) {
+  const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  return m ? { path: `קבצים/חותמת החברה.${m[1] === 'png' ? 'png' : 'jpg'}`, base64: m[2] } : null;
 }
 
 // Files a record points to that have no "documents" row: the picture of a rebar element (params.image_path, saved by
@@ -125,7 +136,7 @@ function exportReadme({ orgName, date, counts, fileCount, failed }) {
     `תאריך: ${date}`,
     '',
     'הקובץ "נתונים.xlsx" כולל גיליון לכל נושא, עם כל העמודות כפי שהן נשמרות במערכת.',
-    'התיקייה "קבצים" כוללת את כל המסמכים והתמונות שצורפו, לפי אתר ← נושא, ואת חתימות טפסי הבטיחות כתמונות.',
+    'התיקייה "קבצים" כוללת את כל המסמכים והתמונות שצורפו, לפי אתר ← נושא, את חתימות טפסי הבטיחות כתמונות ואת חותמת החברה.',
     'לא כלולים: דואר נכנס שטרם שויך לרשומה, פניות תמיכה, תמונות פרופיל ולוגו החברה.',
     '',
     'רשומות:',
@@ -191,6 +202,11 @@ async function companyExport(org, onProgress = () => {}) {
     if (t.table === 'documents') documents = rows;
   }
 
+  const { data: company, error: companyErr } = await sb.from('organizations').select('stamp_data').eq('id', org.id).single();
+  const unread = companyErr ? ['קבצים/חותמת החברה'] : [];
+  const stampFile = company && exportStampFile(company.stamp_data);
+  if (stampFile) pictureFiles.push(stampFile);
+
   const zip = new JSZip();
   zip.file('נתונים.xlsx', await wb.xlsx.writeBuffer());
   for (const f of pictureFiles) zip.file(f.path, f.base64, { base64: true });
@@ -219,7 +235,8 @@ async function companyExport(org, onProgress = () => {}) {
     await Promise.all([worker(), worker(), worker(), worker()]);
   }
 
-  zip.file('קרא אותי.txt', exportReadme({ orgName: org.name, date, counts, fileCount: done - failed.length + pictureFiles.length, failed }));
+  const fileCount = done - failed.length + pictureFiles.length, missed = failed.concat(unread);
+  zip.file('קרא אותי.txt', exportReadme({ orgName: org.name, date, counts, fileCount, failed: missed }));
   onProgress('דוחס…');
   const blob = await zip.generateAsync({ type: 'blob' });
   const a = document.createElement('a');
@@ -227,5 +244,5 @@ async function companyExport(org, onProgress = () => {}) {
   a.download = `TADOK-${org.slug || 'export'}-${date}.zip`;
   document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-  onProgress(`הקובץ ירד: ${counts.reduce((s, [, n]) => s + n, 0)} רשומות, ${done - failed.length + pictureFiles.length} קבצים${failed.length ? `, ${failed.length} קבצים לא ירדו (פירוט בקובץ "קרא אותי")` : ''}.`);
+  onProgress(`הקובץ ירד: ${counts.reduce((s, [, n]) => s + n, 0)} רשומות, ${fileCount} קבצים${missed.length ? `, ${missed.length} קבצים לא ירדו (פירוט בקובץ "קרא אותי")` : ''}.`);
 }

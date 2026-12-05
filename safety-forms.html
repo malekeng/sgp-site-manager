@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>טפסי בטיחות | TADOK</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="application-name" content="TADOK">
+<meta name="apple-mobile-web-app-title" content="TADOK">
+<meta name="theme-color" content="#0E1A20">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/safety-forms.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+</head>
+<body>
+
+<header class="app-header" id="app-header"></header>
+
+<main class="page">
+  <h1 class="page-title">טפסי בטיחות</h1>
+  <p class="sfm-intro">טפסי הבטיחות הרשמיים של אתר הבנייה. <strong>ידני</strong>: מורידים את הקובץ המקורי, מדפיסים וממלאים בעט.
+    <strong>מילוי מכוון</strong>: ממלאים מהמחשב או מהטלפון, והתשובות נכתבות על גבי הטופס המקורי. הטופס נשמר באתר, וחותמים במכשיר או בקישור אישי.</p>
+
+  <div class="card">
+    <div class="card-header"><h2>מילוי טופס</h2></div>
+    <ul class="sfm-lib" id="sfFill"></ul>
+  </div>
+
+  <div class="card" id="sfSavedCard">
+    <div class="card-header"><h2>הטפסים של האתר</h2></div>
+    <div class="table-wrap">
+      <table class="sfm-table">
+        <thead><tr><th>טופס</th><th>עודכן</th><th>סטטוס</th><th><span class="sr-only">פעולות</span></th></tr></thead>
+        <tbody id="sfSaved"><tr class="empty-row"><td colspan="4"><div class="loading-overlay"><div class="spinner"></div></div></td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h2>טפסים להורדה בלבד</h2></div>
+    <ul class="sfm-lib" id="sfManual"></ul>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h2>מסמכי עיון</h2></div>
+    <ul class="sfm-lib" id="sfReference"></ul>
+  </div>
+
+  <p class="sfm-note">המאגר הוא מחקר מ-3.12.2026 ואינו אישור משפטי או מקצועי. לפני שימוש יש לבדוק את נוסח הדין, את תחולתו ואת סמכות החותם. לא אומת אם משרד העבודה מקבל חתימה שצוירה על המסך — אפשר תמיד להוריד את ה-PDF ולחתום בעט.</p>
+</main>
+
+<!-- guided filling -->
+<div class="modal-backdrop" id="sfEditorBackdrop">
+  <div class="modal sfm-modal" role="dialog" aria-modal="true" aria-labelledby="sfEditorTitle">
+    <div class="sfm-head">
+      <h3 id="sfEditorTitle"></h3>
+      <button type="button" class="icon-btn" id="sfEditorClose" aria-label="סגירה"></button>
+    </div>
+    <div class="sfm-steps" id="sfSteps"></div>
+    <div id="sfEditorMsg" class="msg"></div>
+    <div class="sfm-body" id="sfEditorBody"></div>
+    <div class="modal-actions sfm-actions">
+      <button type="button" class="btn btn-outline" id="sfPrev">הקודם</button>
+      <button type="button" class="btn btn-primary" id="sfNext">הבא</button>
+      <button type="button" class="btn btn-primary" id="sfSend" hidden>שליחה לחתימות</button>
+      <button type="button" class="btn btn-outline" id="sfDraft">שמירת טיוטה</button>
+    </div>
+  </div>
+</div>
+
+<!-- one saved form: signers, preview, PDF -->
+<div class="modal-backdrop" id="sfDetailBackdrop">
+  <div class="modal sfm-modal" role="dialog" aria-modal="true" aria-labelledby="sfDetailTitle">
+    <div class="sfm-head">
+      <h3 id="sfDetailTitle"></h3>
+      <button type="button" class="icon-btn" id="sfDetailClose" aria-label="סגירה"></button>
+    </div>
+    <p class="sfm-status" id="sfDetailStatus"></p>
+    <div class="sfm-body">
+      <ul class="sfm-signers" id="sfSigners"></ul>
+      <div class="sfm-preview" id="sfDetailPages"></div>
+    </div>
+    <div class="modal-actions sfm-actions">
+      <button type="button" class="btn btn-primary" id="sfPdf">הורדת PDF</button>
+      <button type="button" class="btn btn-outline" id="sfShow">תצוגה</button>
+      <button type="button" class="btn btn-outline" id="sfEdit">עריכת התשובות</button>
+      <button type="button" class="btn btn-outline" id="sfCopyForm">שכפול לטופס חדש</button>
+      <button type="button" class="btn btn-danger" id="sfDelete">מחיקה</button>
+    </div>
+  </div>
+</div>
+
+<!-- signing on this device -->
+<div class="modal-backdrop" id="sfSignBackdrop">
+  <div class="modal">
+    <h3 id="sfSignTitle">חתימה</h3>
+    <p class="sfm-status">החתימה מאשרת את הטופס כפי שהוא מוצג. לאחר החתימה לא ניתן לשנות את התשובות.</p>
+    <div id="sfSignMsg" class="msg"></div>
+    <canvas class="sfm-pad" id="sfPad" aria-label="משטח חתימה"></canvas>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-primary" id="sfSignOk">אישור חתימה</button>
+      <button type="button" class="btn btn-outline" id="sfSignClear">ניקוי</button>
+      <button type="button" class="btn btn-outline" id="sfSignCancel">ביטול</button>
+    </div>
+  </div>
+</div>
+
+<!-- a personal signing link -->
+<div class="modal-backdrop" id="sfShareBackdrop">
+  <div class="modal">
+    <h3 id="sfShareTitle">קישור לחתימה</h3>
+    <p class="sfm-status">הקישור אישי לחותם הזה. מי שמחזיק בו יכול לראות את הטופס ולחתום במקומו פעם אחת.</p>
+    <div class="sfm-link">
+      <input type="text" id="sfLink" readonly aria-label="קישור לחתימה">
+      <button type="button" class="btn btn-outline" id="sfCopy">העתקה</button>
+    </div>
+    <div class="modal-actions">
+      <a class="btn btn-primary" id="sfWa" target="_blank" rel="noopener">WhatsApp</a>
+      <a class="btn btn-outline" id="sfMail">אימייל</a>
+      <button type="button" class="btn btn-outline" id="sfShareClose">סגירה</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/supabase-client.js"></script>
+<script src="js/policies.js"></script>
+<script src="js/app.js"></script>
+<script src="js/signature-pad.js"></script>
+<script src="js/safety-forms-defs.js"></script>
+<script src="js/safety-forms-core.js"></script>
+<script src="js/safety-forms-render.js"></script>
+<script src="js/safety-forms.js"></script>
+</body>
+</html>

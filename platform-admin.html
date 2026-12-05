@@ -50,6 +50,7 @@
     <button type="button" role="tab" data-tab="monitor" aria-selected="false">ניטור</button>
     <button type="button" role="tab" data-tab="announce" aria-selected="false">הודעות</button>
     <button type="button" role="tab" data-tab="support" aria-selected="false">תמיכה <span class="nav-count" id="supportTabCount" hidden></span></button>
+    <button type="button" role="tab" data-tab="library" aria-selected="false">טפסי בטיחות</button>
   </nav>
 
   <section data-panel="overview" role="tabpanel">
@@ -135,6 +136,21 @@
       </select>
     </div>
     <div id="supportList"><div class="loading-overlay"><div class="spinner"></div></div></div>
+  </div>
+  </section>
+
+  <section data-panel="library" role="tabpanel" hidden>
+  <div class="card">
+    <div class="card-header"><h2>מאגר טפסי בטיחות</h2></div>
+    <p style="font-size:13px;color:var(--steel);line-height:1.6;margin-bottom:12px;">
+      בוחרים את קובץ ה-ZIP של מחקר הטפסים. מהמחשב נשלחים רק קובצי המקור שברשימת המאגר, לפי שמם; קובץ שכבר הועלה מוחלף. שאר התוכן ב-ZIP לא נשלח.
+    </p>
+    <input type="file" id="libZip" accept=".zip,application/zip" aria-label="קובץ ZIP של המאגר">
+    <div class="modal-actions" style="justify-content:flex-start;">
+      <button type="button" class="btn btn-primary" id="libUpload">העלאת הקבצים</button>
+    </div>
+    <div id="libStatus" role="status" style="font-size:13px;font-weight:700;margin-bottom:8px;"></div>
+    <ul id="libList" style="font-size:12.5px;line-height:1.8;margin:0;padding-inline-start:18px;"></ul>
   </div>
   </section>
 </main>
@@ -240,6 +256,8 @@
 <script src="js/company-details.js"></script>
 <script src="js/support.js"></script>
 <script src="js/operator.js"></script>
+<script src="js/safety-forms-defs.js"></script>
+<script src="js/safety-library-upload.js"></script>
 <script>
 (async function () {
   const auth = await requireAuth('platform-admin.html');
@@ -268,7 +286,7 @@
     document.querySelectorAll('.op-tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
     // on a phone the tab bar scrolls sideways; keep the chosen tab visible
     document.querySelector(`.op-tabs [data-tab="${name}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    if (!loaded[name]) { loaded[name] = true; ({ overview: loadOverview, companies: loadOrgs, users: loadUsers, monitor: loadMonitor, announce: loadAnnouncements, support: () => {} })[name](); }
+    if (!loaded[name]) { loaded[name] = true; ({ overview: loadOverview, companies: loadOrgs, users: loadUsers, monitor: loadMonitor, announce: loadAnnouncements, support: () => {}, library: () => {} })[name](); }
   }
   document.querySelectorAll('.op-tabs [data-tab]').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.tab; }));
   window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
@@ -755,6 +773,8 @@
   document.getElementById('opThreadCloseBtn').addEventListener('click', opClose);
   document.getElementById('opThreadBackdrop').addEventListener('click', e => { if (e.target.id === 'opThreadBackdrop') opClose(); });
   loadSupport();
+  sfLibraryUploadMount(document.getElementById('libZip'), document.getElementById('libUpload'),
+    document.getElementById('libStatus'), document.getElementById('libList'));
 
   showTab(location.hash.slice(1) || 'overview');
   await loadRequests();
