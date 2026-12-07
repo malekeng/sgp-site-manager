@@ -39,22 +39,30 @@ if (typeof document !== 'undefined') {
 // and in the page's "עודכן לאחרונה" line: every user is then asked to accept again.
 const TADOK_POLICY = { terms: '2026-09-30', privacy: '2026-09-30' };
 
-// A material change announced in advance (the terms promise owners 30 days' notice):
-// { terms: 'YYYY-MM-DD', privacy: 'YYYY-MM-DD', effective: 'YYYY-MM-DD', summary: 'מה משתנה' }, or null.
-const TADOK_POLICY_UPCOMING = {
-  terms: '2026-09-30', privacy: '2026-12-31', effective: '2026-12-31',
-  summary: 'מוסיפים לרשימת ספקי המשנה שני ספקים שכבר משמשים את המערכת: Cloudflare (קליטת הדוא"ל הנכנס) ו-Resend (שליחת הודעות המערכת, מאירלנד). אין שינוי באופן השימוש במידע.',
-};
+// Material changes announced in advance (the terms promise owners 30 days' notice), empty when none:
+// { terms: 'YYYY-MM-DD', privacy: 'YYYY-MM-DD', effective: 'YYYY-MM-DD', summary: 'מה משתנה' }.
+// Once a change is in force it can be folded into TADOK_POLICY and removed from this list.
+const TADOK_POLICY_UPCOMING = [
+  {
+    terms: '2026-09-30', privacy: '2026-12-31', effective: '2026-12-31',
+    summary: 'מוסיפים לרשימת ספקי המשנה שני ספקים שכבר משמשים את המערכת: Cloudflare (קליטת הדוא"ל הנכנס) ו-Resend (שליחת הודעות המערכת, מאירלנד). אין שינוי באופן השימוש במידע.',
+  },
+  // sick certificates open on the same day: private.emp_sick_open() in the database
+  {
+    terms: '2026-09-30', privacy: '2027-01-07', effective: '2027-01-07',
+    summary: 'מוסיפים את "תיק עובד": פרטי עובדים, בקשות חופשה ואישורי מחלה. אישורי מחלה הם מידע על בריאות; העלאתם תיפתח רק כשהעדכון ייכנס לתוקף.',
+  },
+];
 
 function tadokLocalIso(d) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-// Which versions must a user have accepted today: the upcoming ones once they take effect.
+// Which versions must a user have accepted today: those of the latest announced change already in force.
 function tadokRequiredPolicy(today = new Date(), upcoming = TADOK_POLICY_UPCOMING) {
-  return upcoming && upcoming.effective <= tadokLocalIso(today)
-    ? { terms: upcoming.terms, privacy: upcoming.privacy }
-    : { terms: TADOK_POLICY.terms, privacy: TADOK_POLICY.privacy };
+  const iso = tadokLocalIso(today);
+  const latest = upcoming.filter(u => u.effective <= iso).sort((a, b) => a.effective.localeCompare(b.effective)).pop() || TADOK_POLICY;
+  return { terms: latest.terms, privacy: latest.privacy };
 }
 
 // Is the user's latest acceptance (a policy_acceptances row, or null) enough?
@@ -62,9 +70,10 @@ function tadokAcceptanceIsCurrent(last, required = tadokRequiredPolicy()) {
   return !!last && last.terms_version === required.terms && last.privacy_version === required.privacy;
 }
 
-// The advance notice owners see, while a change is announced but not yet in force.
-function tadokUpcomingNotice(today = new Date(), upcoming = TADOK_POLICY_UPCOMING) {
-  return upcoming && upcoming.effective > tadokLocalIso(today) ? upcoming : null;
+// The advance notices owners see: each change that is announced but not yet in force, the nearest first.
+function tadokUpcomingNotices(today = new Date(), upcoming = TADOK_POLICY_UPCOMING) {
+  const iso = tadokLocalIso(today);
+  return upcoming.filter(u => u.effective > iso).sort((a, b) => a.effective.localeCompare(b.effective));
 }
 
 // Shown once per user, and again whenever the documents change. Resolves true when the user
