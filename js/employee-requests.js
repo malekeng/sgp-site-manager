@@ -69,7 +69,7 @@
         <div>
           <h3>${esc(r.employee_name || '')} — ${EMP_KIND[r.kind]}</h3>
           <div class="emp-sub">${[r.job_title, empSiteLabel(r.site_name)].filter(Boolean).map(esc).join(' · ')}</div>
-          <div class="emp-sub"><b>${empRange(r.start_date, r.end_date)}</b> · ${empDays(r.start_date, r.end_date)} ימים · נשלח ${empDate(r.submitted_at)}</div>
+          <div class="emp-sub"><b>${empRange(r.start_date, r.end_date)}</b> · ${empDaysLabel(r.start_date, r.end_date)} · נשלח ${empDate(r.submitted_at)}</div>
         </div>
         ${empChip(r, conditions)}
       </div>

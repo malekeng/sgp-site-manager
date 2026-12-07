@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sgp-v84';
+const CACHE_NAME = 'sgp-v85';
 
 self.addEventListener('install', event => {
   self.skipWaiting();

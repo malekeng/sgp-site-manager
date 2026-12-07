@@ -81,7 +81,7 @@
 
     return `<article class="emp-card" data-id="${esc(r.id)}">
       <div class="emp-card-head">
-        <div><h3>${EMP_KIND[r.kind]}</h3><div class="emp-sub">${empRange(r.start_date, r.end_date)} · ${empDays(r.start_date, r.end_date)} ימים</div></div>
+        <div><h3>${EMP_KIND[r.kind]}</h3><div class="emp-sub">${empRange(r.start_date, r.end_date)} · ${empDaysLabel(r.start_date, r.end_date)}</div></div>
         ${empChip(r, conditions)}
       </div>
       <div class="emp-lines">${lines.join('')}</div>

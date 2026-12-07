@@ -36,6 +36,10 @@ function empRange(start, end) {
 function empDays(start, end) {
   return Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1;
 }
+function empDaysLabel(start, end) {
+  const n = empDays(start, end);
+  return n === 1 ? 'יום אחד' : `${n} ימים`;
+}
 function empAddDays(iso, n) {
   return new Date(Date.parse(iso) + n * 86400000).toISOString().slice(0, 10);
 }
