@@ -1457,3 +1457,89 @@ footer.app-footer {
   .tab-bar { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .modal:not(.policy-gate, .sfm-modal, .office-modal, .item-win) { background: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* ===== Floating glass (2026-12-07; ideas from liquidglassdesign.com) =====
+   The lens on the active item, the floating page head and the side menu as a floating panel.
+   Computer and phone. Screen only, so printed pages stay as they were. */
+.float-head { display: none; }
+
+@media screen {
+  /* the page's name, its tabs and its add button, once they have scrolled away (js/app.js) */
+  .float-head {
+    position: fixed; z-index: 35; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    min-height: 54px; padding: 4px 18px 4px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.8); border-radius: 30px;
+    background: rgba(255, 255, 255, 0.97);
+    box-shadow: 0 10px 30px rgba(14, 26, 32, 0.2), inset 0 1px 0 #fff;
+    animation: float-head-in 0.22s var(--ease-out);
+  }
+  .float-head[hidden] { display: none; }
+  .float-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; color: var(--navy); }
+  .float-head-actions { display: flex; flex-shrink: 0; gap: 4px; max-width: 78%; overflow-x: auto; scrollbar-width: none; }
+  .float-head .btn { flex-shrink: 0; min-height: 44px; white-space: nowrap; }
+  .float-tab {
+    flex-shrink: 0; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: transparent;
+    color: #28363D; font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer;
+  }
+  .float-tab[aria-pressed="true"] { background: var(--navy); color: #fff; }
+
+  /* the side menu: a rounded panel with a lit edge, off the screen's edges */
+  .app-header {
+    top: max(10px, env(safe-area-inset-top)); right: 10px; bottom: max(10px, env(safe-area-inset-bottom));
+    overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 28px;
+    background: rgba(14, 26, 32, 0.97);
+    box-shadow: 0 18px 44px rgba(8, 16, 20, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  }
+  .app-header .brand { padding-top: 14px; }
+  .app-header .sidebar-footer { padding-bottom: 12px; }
+  .app-header .sidebar-legal a { color: rgba(255, 255, 255, 0.74); }
+  .app-header nav a.active {
+    border-radius: 999px;
+    background: linear-gradient(180deg, #62EC9A 0%, #22D86B 46%, #18C45D 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -3px 6px rgba(0, 84, 32, 0.22), 0 6px 16px rgba(34, 216, 107, 0.34);
+  }
+  /* a dropdown clips its rows: an outer glow there would show as a box */
+  .app-header nav a.nav-sub.active { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -3px 6px rgba(0, 84, 32, 0.22); }
+
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .float-head {
+      background: rgba(255, 255, 255, 0.68);
+      -webkit-backdrop-filter: blur(14px) saturate(180%);
+      backdrop-filter: blur(14px) saturate(180%);
+    }
+    .app-header {
+      background: rgba(14, 26, 32, 0.88);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      backdrop-filter: blur(20px) saturate(180%);
+    }
+  }
+}
+
+@media screen and (min-width: 901px) {
+  .float-head { top: 12px; right: auto; }
+  .page, footer.app-footer { margin-right: 246px; }
+  .header-menu-btn { right: 254px; }
+  .app-header.desktop-hidden { transform: translateX(calc(100% + 24px)); box-shadow: none; }
+}
+
+@media screen and (max-width: 900px) {
+  .app-header { transform: translateX(calc(100% + 24px)); }
+  .app-header:not(.open) { box-shadow: none; }
+  .tab-bar .tab.active {
+    z-index: 1; transform: scale(1.1);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(214, 250, 230, 0.9) 55%, rgba(176, 240, 204, 0.92) 100%);
+    box-shadow: inset 0 1px 0 #fff, inset 0 -3px 7px rgba(11, 94, 45, 0.14), 0 0 0 1px rgba(255, 255, 255, 0.95), 0 8px 20px rgba(11, 94, 45, 0.28);
+  }
+}
+
+@keyframes float-head-in { from { opacity: 0; transform: translateY(-10px); } }
+
+@media screen and (prefers-reduced-motion: reduce) {
+  .float-head { animation: none; }
+}
+
+@media screen and (prefers-reduced-transparency: reduce) {
+  .float-head { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .app-header { background: var(--navy); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

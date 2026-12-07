@@ -775,6 +775,86 @@ function firstSiteSetup(org) {
   return null;
 }
 
+// ===== The floating page head (2026-12-07) =====
+// Once a page's title (or its tabs) has scrolled away, the title, the tabs and the main "+" button stay
+// at the top in a glass pill. Its buttons only press the real ones, so every rule of the page still applies.
+
+// what the pill carries: the tabs where the page has them, and the add button where there is room for it
+function floatHeadItems(tabs, add, wide) {
+  const extra = add && (wide || !tabs.length) ? [add] : [];
+  return [...tabs, ...extra];
+}
+
+function setupFloatHead() {
+  const main = document.querySelector('main.page');
+  const title = main && main.querySelector('.page-title');
+  if (!title || document.getElementById('floatHead')) return;
+  const bar = document.createElement('div');
+  bar.id = 'floatHead';
+  bar.className = 'float-head';
+  bar.hidden = true;
+  document.body.appendChild(bar);
+
+  const words = el => {
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('[hidden]').forEach(n => n.remove());
+    return copy.textContent.replace(/\s+/g, ' ').trim();
+  };
+  const shown = el => el.getClientRects().length > 0 && !el.disabled;
+  const tabList = () => main.querySelector('[role="tablist"]');
+  const underSupportBar = () => document.getElementById('tadokSupportBar')?.offsetHeight || 0;
+  let real = [], drawn = '';
+
+  function fill() {
+    const list = tabList();
+    const tabs = list ? [...list.querySelectorAll('button')].filter(shown) : [];
+    const add = [...main.querySelectorAll('.btn-primary')].find(el => shown(el) && words(el).startsWith('+'));
+    real = floatHeadItems(tabs, add, window.innerWidth > 900);
+    const button = (el, i) => {
+      if (!tabs.includes(el)) return `<button type="button" class="btn btn-sm btn-primary" data-i="${i}">${esc(words(el))}</button>`;
+      const on = el.getAttribute('aria-selected') === 'true' || el.classList.contains('active');
+      return `<button type="button" class="float-tab" aria-pressed="${on}" data-i="${i}">${esc(words(el))}</button>`;
+    };
+    const html = `<strong>${esc(words(title))}</strong><div class="float-head-actions">${real.map(button).join('')}</div>`;
+    if (html !== drawn) bar.innerHTML = drawn = html;
+  }
+
+  // on a computer it sits exactly over the page's own column, whether the side menu is open or not
+  function place() {
+    const support = underSupportBar();
+    bar.style.top = support ? `${support + 8}px` : '';
+    if (window.innerWidth <= 900) { bar.style.left = bar.style.width = ''; return; }
+    const box = main.getBoundingClientRect(), style = getComputedStyle(main);
+    bar.style.left = `${box.left + parseFloat(style.paddingLeft)}px`;
+    bar.style.width = `${box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)}px`;
+  }
+
+  let queued = false;
+  function update() {
+    queued = false;
+    const anchor = tabList() || title;
+    const show = anchor.getBoundingClientRect().bottom < underSupportBar() + 4;
+    if (!show) { bar.hidden = true; return; }
+    fill();   // each time: a tab or a count may have changed while it was up
+    if (bar.hidden) { bar.hidden = false; place(); }
+  }
+  const soon = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+  window.addEventListener('scroll', soon, { passive: true });
+  window.addEventListener('hashchange', soon);
+  window.addEventListener('resize', () => { bar.hidden = true; soon(); });
+  main.addEventListener('transitionend', e => { if (e.target === main && !bar.hidden) place(); });
+
+  bar.addEventListener('click', e => {
+    const pressed = e.target.closest('[data-i]');
+    if (!pressed) return;
+    const el = real[Number(pressed.dataset.i)];
+    const isTab = !!el.closest('[role="tablist"]');
+    el.click();
+    if (isTab) window.scrollTo({ top: 0 });   // another tab is read from its beginning
+  });
+  soon();
+}
+
 async function requireAuth(activePage) {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) {
@@ -849,6 +929,7 @@ async function requireAuth(activePage) {
   }
 
   await renderHeader(activePage, profile, site, org);
+  setupFloatHead();
 
   return { user: session.user, profile, site, org };
 }
