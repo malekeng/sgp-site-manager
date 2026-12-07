@@ -130,11 +130,12 @@ input, select, textarea {
 }
 
 .app-header .brand {
-  display: flex; flex-direction: column; align-items: center; gap: 4px;
-  padding: 20px 16px 16px;
-  border-bottom: 1px solid rgba(255,255,255,0.08);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px;
+  padding: max(12px, env(safe-area-inset-top)) 14px 8px;
 }
-.app-header .brand .brand-logo { height: 40px; width: auto; max-width: 100%; object-fit: contain; display: block; }
+.app-header .brand .brand-logo { height: 32px; width: auto; max-width: 100%; object-fit: contain; display: block; }
+.app-header .brand .brand-org { margin: 0; min-width: 0; }
+.app-header .sidebar-site { padding: 0 12px 10px; }
 /* A company's own logo comes in unknown colours; a white chip keeps it legible on the dark sidebar. */
 .app-header .brand .brand-logo.company { background: #fff; border-radius: 8px; padding: 4px 8px; }
 
@@ -142,8 +143,9 @@ input, select, textarea {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 16px 12px;
+  gap: 2px;
+  padding: 8px 10px;
+  border-top: 1px solid rgba(255,255,255,0.08);
   overflow-y: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -177,6 +179,11 @@ input, select, textarea {
   color: #04231a;
   font-weight: 600;
 }
+
+.app-header nav a,
+.app-header .nav-group-header { flex-shrink: 0; min-height: 44px; padding-top: 5px; padding-bottom: 5px; }
+.app-header .nav-group { flex-shrink: 0; }
+.app-header .nav-slot { display: contents; }
 
 /* ===== Sidebar nav groups (accordion) ===== */
 .nav-group-header {
@@ -213,24 +220,32 @@ input, select, textarea {
 }
 .nav-group.expanded .nav-group-items { grid-template-rows: 1fr; }
 .app-header nav a.nav-sub {
+  min-height: 40px;
   padding-right: 34px;
   font-size: 13px;
 }
+@media (pointer: coarse) {
+  .app-header nav a.nav-sub { min-height: 44px; }
+}
+.nav-group-header .nav-count { margin-inline-start: 0; }
+.nav-group.expanded > .nav-group-header .nav-count { display: none; }
 
 .app-header .sidebar-footer {
-  padding: 14px 14px 20px;
+  padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
   border-top: 1px solid rgba(255,255,255,0.08);
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 /* the site pin sits inside the pill, opposite the dropdown chevron */
-.app-header .sidebar-footer .site-badge {
+.app-header .sidebar-site .site-badge {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23ffffff' d='M1 1l5 5 5-5'/%3E%3C/svg%3E"), url('../icons/nav/site.webp');
   background-repeat: no-repeat, no-repeat;
   background-position: left 14px center, right 10px center;
   background-size: 10px, 20px;
   padding-right: 38px;
+  min-height: 40px;
+  display: block;
 }
 .app-header .site-badge {
   appearance: none;
@@ -267,18 +282,16 @@ input, select, textarea {
 .auth-legal a:hover { color: var(--green-ink); text-decoration: underline; }
 .app-header .sidebar-legal {
   display: flex; justify-content: center; gap: 6px;
-  margin-top: 8px; font-size: 12px; color: rgba(255,255,255,0.45);
+  width: 100%; white-space: nowrap; font-size: 12px; color: rgba(255,255,255,0.45);
 }
 .app-header .sidebar-legal a { color: rgba(255,255,255,0.55); text-decoration: none; }
 .app-header .sidebar-legal a:hover { color: #fff; text-decoration: underline; }
 .app-header .logout-btn {
+  display: flex; align-items: center; justify-content: center;
+  width: 48px; min-height: 48px; flex-shrink: 0;
   background: rgba(255,255,255,0.07);
   color: rgba(255,255,255,0.82);
-  font-size: 14px;
-  font-weight: 500;
-  padding: 10px 14px;
-  border-radius: 999px;
-  text-align: center;
+  border-radius: 14px;
   transition: background 0.15s, color 0.15s;
 }
 .app-header .logout-btn:hover {

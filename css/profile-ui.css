@@ -87,9 +87,11 @@
   background: rgba(255,255,255,0.07);
   border: 1px solid rgba(255,255,255,0.1);
   transition: background 0.15s;
-  margin-bottom: 4px;
+  flex: 1;
+  min-width: 0;
 }
 .user-chip:hover { background: rgba(255,255,255,0.12); }
+.user-chip.active { border-color: var(--green); }
 .user-chip-text { min-width: 0; flex: 1; }
 .user-chip-name {
   color: #fff;

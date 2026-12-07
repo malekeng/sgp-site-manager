@@ -9,34 +9,38 @@
   document.head.appendChild(link);
 })();
 
+// Pages about the same thing sit in one dropdown (2026-12-07). The phone home tiles
+// (dashboard.html) are drawn from this list too.
 const NAV_ITEMS = [
   { href: 'dashboard.html', label: 'לוח בקרה', icon: '🏠', ico: 'dashboard' },
-  { group: 'מעקב ציוד וחומר', key: 'materials', icon: '📦', ico: 'group-materials', items: [
+  { group: 'חומרים ורכש', key: 'materials', icon: '📦', ico: 'group-materials', items: [
     { href: 'concrete.html', label: 'בטון', icon: '🧱', ico: 'concrete' },
     { href: 'rebar.html',    label: 'ברזל', icon: '🔩', ico: 'rebar' },
     { href: 'slabs.html',    label: 'לוח״דים', icon: '🏗️', ico: 'slabs' },
+    { href: 'quantity.html',  label: 'כתבי כמויות', icon: '📐', ico: 'quantity' },
+    { href: 'purchase-orders.html', label: 'הזמנות רכש', icon: '🧾', ico: 'outgoing' },
+    { href: 'prices.html',    label: 'השוואת מחירים', icon: '💰', ico: 'prices' },
+  ]},
+  { group: 'איכות ובטיחות', key: 'quality-control', icon: '✅', ico: 'quality', items: [
+    { href: 'qc-preliminary.html', label: 'בקרה מוקדמת', icon: '🔍', ico: 'qc-preliminary' },
+    { href: 'qc-inprocess.html',   label: 'בקרה שוטפת', icon: '🔄', ico: 'qc-inprocess' },
+    { href: 'exceptions.html', label: 'חריגים', icon: '⚠️', ico: 'exceptions' },
+    { href: 'facility-file.html', label: 'תיק מתקן / טופס 4', icon: '📜', ico: 'facility-file' },
+    { href: 'safety-trainings.html', label: 'הדרכות בטיחות', icon: '🦺', ico: 'contractors' },
+    { href: 'safety-forms.html', label: 'טפסי בטיחות', icon: '📋', ico: 'contractors' },
+  ]},
+  { group: 'תכנון ותיאום', key: 'planning', icon: '🗓️', ico: 'work-plan', items: [
+    { href: 'tasks.html', label: 'משימות', icon: '📋', ico: 'tasks' },
+    { href: 'work-plan.html', label: 'תכנית עבודה שבועית', icon: '🗓️', ico: 'work-plan' },
+    { href: 'weekly-meeting.html', label: 'סיכומי ישיבות', icon: '📝', ico: 'meetings' },
+    { href: 'correspondence.html', label: 'יועצים ומתכננים', icon: '✉️', ico: 'correspondence' },
   ]},
   { group: 'הגשות לאישור', key: 'vendor-submissions', icon: '📥', ico: 'group-submissions', items: [
     { href: 'vendor-contractors.html', label: 'קבלנים', icon: '👷', ico: 'contractors' },
-    { href: 'safety-trainings.html', label: 'הדרכות בטיחות', icon: '🦺', ico: 'contractors' },
-    { href: 'safety-forms.html', label: 'טפסי בטיחות', icon: '📋', ico: 'contractors' },
     { href: 'vendor-suppliers.html',   label: 'ספקים', icon: '🚚', ico: 'suppliers' },
     { href: 'vendor-equipment.html',   label: 'ציוד', icon: '🛠️', ico: 'equipment' },
     { href: 'vendor-materials.html',   label: 'חומר', icon: '🧰', ico: 'materials' },
   ]},
-  { group: 'בקרת איכות', key: 'quality-control', icon: '✅', ico: 'quality', items: [
-    { href: 'qc-preliminary.html', label: 'בקרה מוקדמת', icon: '🔍', ico: 'qc-preliminary' },
-    { href: 'qc-inprocess.html',   label: 'בקרה שוטפת', icon: '🔄', ico: 'qc-inprocess' },
-  ]},
-  { href: 'facility-file.html', label: 'תיק מתקן / טופס 4', icon: '📜', ico: 'facility-file' },
-  { href: 'exceptions.html', label: 'חריגים', icon: '⚠️', ico: 'exceptions' },
-  { href: 'tasks.html', label: 'משימות', icon: '📋', ico: 'tasks' },
-  { href: 'work-plan.html', label: 'תכנית עבודה שבועית', icon: '🗓️', ico: 'work-plan' },
-  { href: 'weekly-meeting.html', label: 'סיכומי ישיבות', icon: '📝', ico: 'meetings' },
-  { href: 'correspondence.html', label: 'יועצים ומתכננים', icon: '✉️', ico: 'correspondence' },
-  { href: 'quantity.html',  label: 'כתבי כמויות', icon: '📐', ico: 'quantity' },
-  { href: 'purchase-orders.html', label: 'הזמנות רכש', icon: '🧾', ico: 'outgoing' },
-  { href: 'prices.html',    label: 'השוואת מחירים', icon: '💰', ico: 'prices' },
   { href: 'reports.html',   label: 'דוחות', icon: '📊', ico: 'reports' },
 ];
 // "דואר נכנס" (2026-11-04): documents that came by email, second in the menu for everyone but contractors
@@ -54,6 +58,28 @@ function pageIco(href) {
   return all.find(i => i.href === href)?.ico || null;
 }
 
+// "ניהול": what only some people have (users, company settings, employee requests, my file).
+const MANAGE_GROUP = { group: 'ניהול', key: 'manage', icon: '⚙️', ico: 'org-settings' };
+
+// A dropdown. It is open when it holds the page you are on, or when you left it open. A count
+// waiting on a page inside is repeated on the header, so a closed dropdown does not hide it.
+function navGroupHtml(group, activePage, leftOpen, iconHtml, linkHtml) {
+  const expanded = leftOpen || group.items.some(sub => sub.href === activePage);
+  const counts = group.items.filter(sub => sub.count)
+    .map(sub => `<span class="nav-count" data-nav-count="${sub.href}" hidden></span>`).join('');
+  return `
+        <div class="nav-group${expanded ? ' expanded' : ''}" data-group="${group.key}">
+          <button type="button" class="nav-group-header" aria-expanded="${expanded}">${iconHtml(group)}${group.group}${counts}<span class="nav-chevron">▾</span></button>
+          <div class="nav-group-items"><div class="nav-group-items-inner">${group.items.map(sub => linkHtml(sub, 'nav-sub')).join('')}</div></div>
+        </div>`;
+}
+
+// One management page is a plain row; two or more make a dropdown.
+function navManageHtml(items, activePage, leftOpen, iconHtml, linkHtml) {
+  if (items.length < 2) return items.map(item => linkHtml(item)).join('');
+  return navGroupHtml({ ...MANAGE_GROUP, items }, activePage, leftOpen, iconHtml, linkHtml);
+}
+
 // Line icons for small controls — row buttons, badges, toggles. Paths from Lucide
 // (lucide.dev, ISC licence). The coloured 3D set in icons/nav/ is for titles and cards.
 const UI_ICONS = {
@@ -64,6 +90,7 @@ const UI_ICONS = {
   'send': '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
   'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   'paperclip': '<path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/>',
+  'log-out': '<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',
   'eye': '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
   'eye-off': '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
   'camera': '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/>',
@@ -208,17 +235,14 @@ async function renderHeader(activePage, profile, site, org) {
 
   const items = [...NAV_ITEMS];
   if (profile && profile.role !== 'contractor') items.splice(1, 0, INBOX_NAV_ITEM);
-  if (profile && (profile.role === 'owner' || profile.role === 'admin')) {
-    items.push(ADMIN_NAV_ITEM);
-  }
-  if (profile && profile.role === 'owner') {
-    items.push(ORG_SETTINGS_NAV_ITEM);
-  }
+  const manage = [];
+  if (profile && (profile.role === 'owner' || profile.role === 'admin')) manage.push(ADMIN_NAV_ITEM);
+  if (profile && profile.role === 'owner') manage.push(ORG_SETTINGS_NAV_ITEM);
   // Platform operator link, shown only to operators and first in their menu — the control panel
   // is their home. The page and the database check this independently; the link is a convenience.
   const isPlatformAdmin = await amIOperator();
   if (isPlatformAdmin) items.unshift(PLATFORM_NAV_ITEM);
-  items.push(PROFILE_NAV_ITEM);
+  items.push({ slot: 'manage' });   // filled below, and again when the employee pages arrive
   items.push(SUPPORT_NAV_ITEM);
 
   // Who the header says you are (js/policies.js): the operator is the platform's owner, and the
@@ -245,21 +269,11 @@ async function renderHeader(activePage, profile, site, org) {
     const count = item.count ? `<span class="nav-count" data-nav-count="${item.href}" hidden></span>` : '';
     return `<a href="${href}" class="${extraClass || ''} ${item.href === activePage ? 'active' : ''}">${navIcon(item)}${item.label}${count}</a>`;
   }
+  const leftOpen = key => localStorage.getItem(NAV_GROUP_KEY_PREFIX + key) === '1';
+  const manageHtml = list => navManageHtml(list, activePage, leftOpen(MANAGE_GROUP.key), navIcon, navLinkHtml);
   const navHtml = items.map(item => {
-    if (item.group) {
-      const groupActive = item.items.some(sub => sub.href === activePage);
-      const stored = localStorage.getItem(NAV_GROUP_KEY_PREFIX + item.key);
-      // The group containing the active page always shows expanded, even if the
-      // user had previously collapsed it — otherwise the current page can end up
-      // hidden inside a collapsed group with no visual trace of where you are.
-      const expanded = groupActive || stored === '1';
-      const subHtml = item.items.map(sub => navLinkHtml(sub, 'nav-sub')).join('');
-      return `
-        <div class="nav-group${expanded ? ' expanded' : ''}" data-group="${item.key}">
-          <button type="button" class="nav-group-header">${navIcon(item)}${item.group}<span class="nav-chevron">▾</span></button>
-          <div class="nav-group-items"><div class="nav-group-items-inner">${subHtml}</div></div>
-        </div>`;
-    }
+    if (item.slot) return `<div class="nav-slot" id="navManage">${manageHtml(manage)}</div>`;
+    if (item.group) return navGroupHtml(item, activePage, leftOpen(item.key), navIcon, navLinkHtml);
     return navLinkHtml(item);
   }).join('');
 
@@ -291,9 +305,10 @@ async function renderHeader(activePage, profile, site, org) {
       ${logoHtml}
       ${orgControl}
     </div>
+    ${siteControl ? `<div class="sidebar-site">${siteControl}</div>` : ''}
     <nav id="mainNav">${navHtml}</nav>
     <div class="sidebar-footer">
-      <a href="profile.html" class="user-chip" id="userChip">
+      <a href="profile.html" class="user-chip${activePage === 'profile.html' ? ' active' : ''}" id="userChip" title="הפרופיל שלי">
         <div class="avatar-sm" id="sidebarAvatar">
           <span>${esc(profileInitials(profile))}</span>
         </div>
@@ -302,9 +317,8 @@ async function renderHeader(activePage, profile, site, org) {
           <div class="user-chip-role">${job}</div>
         </div>
       </a>
-      ${siteControl}
-      <button class="logout-btn" id="logoutBtn">יציאה</button>
-      <div class="sidebar-legal">${typeof tadokLegalLinksHtml === 'function' ? tadokLegalLinksHtml() : '<a href="privacy.html">פרטיות</a><span aria-hidden="true">·</span><a href="terms.html">תנאי שימוש</a>'}</div>
+      <button type="button" class="logout-btn" id="logoutBtn" aria-label="יציאה" title="יציאה">${uiIcon('log-out', 20)}</button>
+      <div class="sidebar-legal">${typeof tadokLegalLinksHtml === 'function' ? tadokLegalLinksHtml(undefined, TADOK_DOCUMENT_LINKS) : '<a href="privacy.html">פרטיות</a><span aria-hidden="true">·</span><a href="terms.html">תנאי שימוש</a>'}</div>
     </div>
   `;
 
@@ -393,13 +407,15 @@ async function renderHeader(activePage, profile, site, org) {
   refreshInboxCount(org);
   // "בקשות עובדים" and "התיק שלי" join the menu only for whom they concern (the database says: emp_nav)
   employeeNavItems(org).then(found => {
-    const profileLink = document.querySelector('#mainNav a[href="profile.html"]');
-    if (!profileLink) return;
-    found.forEach(item => profileLink.insertAdjacentHTML('beforebegin', navLinkHtml(item)));
+    const slot = document.getElementById('navManage');
+    if (!slot || !found.length) return;
+    slot.innerHTML = manageHtml([...manage, ...found]);
     const waiting = found.reduce((n, item) => n + (item.waiting || 0), 0);
     if (!waiting) return;
-    const badge = document.querySelector('[data-nav-count="employee-requests.html"]');
-    if (badge) { badge.textContent = waiting > 99 ? '99+' : String(waiting); badge.hidden = false; }
+    document.querySelectorAll('[data-nav-count="employee-requests.html"]').forEach(badge => {
+      badge.textContent = waiting > 99 ? '99+' : String(waiting);
+      badge.hidden = false;
+    });
     const menuBtn = document.getElementById('tabMenuBtn');
     if (!menuBtn) return;
     menuBtn.dataset.empWaiting = String(waiting);
@@ -429,17 +445,18 @@ async function renderHeader(activePage, profile, site, org) {
       document.body.classList.remove('sidebar-collapsed');
     }
   });
-  host.querySelectorAll('nav a').forEach(a => a.addEventListener('click', () => {
-    host.classList.remove('open');
-    backdrop.classList.remove('open');
-  }));
-
-  host.querySelectorAll('.nav-group-header').forEach(btn => {
-    btn.addEventListener('click', () => {
+  // one listener for the whole menu: the "ניהול" rows can arrive after this runs
+  document.getElementById('mainNav').addEventListener('click', e => {
+    const btn = e.target.closest('.nav-group-header');
+    if (btn) {
       const group = btn.closest('.nav-group');
       const expanded = group.classList.toggle('expanded');
+      btn.setAttribute('aria-expanded', expanded);
       localStorage.setItem(NAV_GROUP_KEY_PREFIX + group.dataset.group, expanded ? '1' : '0');
-    });
+    } else if (e.target.closest('a')) {
+      host.classList.remove('open');
+      backdrop.classList.remove('open');
+    }
   });
 
   document.getElementById('orgSwitcher')?.addEventListener('change', e => {

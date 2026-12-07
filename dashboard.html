@@ -414,18 +414,13 @@ function greetingByHour() {
   // plus open exceptions and tasks); a green check = something was recorded there today.
   const tileState = { attention: {}, today: new Set() };
   function renderHomeTiles() {
-    const groups = [];
-    const rest = { title: 'ניהול האתר', items: [] };
-    for (const item of NAV_ITEMS) {
-      if (item.href === 'dashboard.html') continue;
-      if (item.group) groups.push({ title: item.group, items: item.items });
-      else rest.items.push(item);
-    }
-    groups.push(rest);
-    const manage = [];
-    if (profile.role === 'owner' || profile.role === 'admin') manage.push(ADMIN_NAV_ITEM);
-    if (profile.role === 'owner') manage.push(ORG_SETTINGS_NAV_ITEM);
-    if (manage.length) groups.push({ title: 'ניהול', items: manage });
+    const groups = NAV_ITEMS.filter(i => i.group).map(i => ({ title: i.group, items: i.items }));
+    // what is not in a dropdown (the reports) shares the last section with the management pages
+    const rest = NAV_ITEMS.filter(i => !i.group && i.href !== 'dashboard.html');
+    const manages = profile.role === 'owner' || profile.role === 'admin';
+    if (manages) rest.push(ADMIN_NAV_ITEM);
+    if (profile.role === 'owner') rest.push(ORG_SETTINGS_NAV_ITEM);
+    groups.push({ title: manages ? 'ניהול' : 'דוחות', items: rest });
     document.getElementById('homeTiles').innerHTML = groups.map(g => `
       <div class="tiles-title">${esc(g.title)}</div>
       <div class="tiles-grid">${g.items.map(it => `
