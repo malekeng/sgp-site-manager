@@ -726,5 +726,4 @@ async function initCrudPage(config) {
   // ?open=<id> (from the dashboard) opens that record
   const openId = new URLSearchParams(location.search).get('open');
   if (openId && state.rows.some(r => r.id === openId)) openModal(openId);
-  quickAddArrive();   // "?quick=" from the round + opens the add window
 }
