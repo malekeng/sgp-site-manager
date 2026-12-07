@@ -26,8 +26,7 @@ const NAV_ITEMS = [
     { href: 'qc-inprocess.html',   label: 'בקרה שוטפת', icon: '🔄', ico: 'qc-inprocess' },
     { href: 'exceptions.html', label: 'חריגים', icon: '⚠️', ico: 'exceptions' },
     { href: 'facility-file.html', label: 'תיק מתקן / טופס 4', icon: '📜', ico: 'facility-file' },
-    { href: 'safety-trainings.html', label: 'הדרכות בטיחות', icon: '🦺', ico: 'contractors' },
-    { href: 'safety-forms.html', label: 'טפסי בטיחות', icon: '📋', ico: 'contractors' },
+    { href: 'safety.html', label: 'בטיחות', icon: '🦺', ico: 'contractors' },
   ]},
   { group: 'תכנון ותיאום', key: 'planning', icon: '🗓️', ico: 'work-plan', items: [
     { href: 'tasks.html', label: 'משימות', icon: '📋', ico: 'tasks' },

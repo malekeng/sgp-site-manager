@@ -1,4 +1,4 @@
-// ===== safety-forms.html: the library, guided filling, the site's saved forms, signing and the PDF =========
+// ===== safety.html, tab "טפסי בטיחות": the library, guided filling, the saved forms, signing, the PDF ====
 // Definitions: js/safety-forms-defs.js. Rules: js/safety-forms-core.js. Drawing: js/safety-forms-render.js.
 // Signatures are written only by the database function safety_form_sign (or by the signer's link, sign-form.html);
 // the table itself refuses a member's own write.
@@ -19,9 +19,7 @@ function sfDbError(message) {
 
 const SFM_SIGNER_COLUMNS = 'id, form_id, site_id, role_key, role_label, signer_name, position, signature, signed_at, signed_via, captured_by, created_at';
 
-(async function () {
-  const auth = await requireAuth('safety-forms.html');
-  if (!auth) return;
+async function sgpSafetyForms(auth) {
   const { user, profile, site, org } = auth;
   const $ = id => document.getElementById(id);
 
@@ -427,4 +425,4 @@ const SFM_SIGNER_COLUMNS = 'id, form_id, site_id, role_key, role_label, signer_n
 
   await loadContext();
   await loadForms();
-})();
+}

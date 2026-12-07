@@ -1,6 +1,6 @@
 // הדרכות בטיחות (2026-11-19): the training-documentation form that every contractor who supplies
 // workers fills and signs (training.html, through a personal link), and that the company keeps
-// (safety-trainings.html). The texts of parts א'–ג' are the user's, word for word; part ד' (the
+// (safety.html). The texts of parts א'–ג' are the user's, word for word; part ד' (the
 // participants and their signatures) is ours. The same checks run again in the database
 // (safety_training_submit). Spec: docs/superpowers/specs/2026-11-19-safety-training-forms-design.md
 
