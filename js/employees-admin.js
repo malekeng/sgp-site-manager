@@ -14,6 +14,8 @@ async function empAdminStart({ org, showSecret }) {
   });
 
   async function load() {
+    // every user of the company has a file by itself: the database opens the missing ones before the list is read
+    await sb.rpc('emp_nav', { p_org: org.id });
     const [e, m, s] = await Promise.all([
       sb.from('employees').select('*').eq('organization_id', org.id).order('created_at', { ascending: true }),
       sb.from('profiles').select('id, full_name, username, job_title, organization_members!inner(role, organization_id)')
@@ -62,9 +64,9 @@ async function empAdminStart({ org, showSecret }) {
   const options = (list, selected, empty) => `<option value="">${empty}</option>`
     + list.map(o => `<option value="${esc(o.id)}" ${o.id === selected ? 'selected' : ''}>${esc(o.name)}</option>`).join('');
 
+  // nobody approves their own request
   function fillApprovers(selected) {
-    const self = mode === 'member' ? form.elements.user_id.value : current?.user_id;
-    form.elements.approver_id.innerHTML = options(staff.filter(p => p.id !== self), selected, 'ללא — ישר להנהלה');
+    form.elements.approver_id.innerHTML = options(staff.filter(p => p.id !== current?.user_id), selected, 'ללא — ישר להנהלה');
   }
 
   function open(newMode, employee) {
@@ -72,13 +74,8 @@ async function empAdminStart({ org, showSecret }) {
     current = employee || null;
     form.reset();
     hideMsg($('employeeMsg'));
-    $('employeeTitle').textContent = mode === 'create' ? 'עובד/ת חדש/ה' : mode === 'member' ? 'פתיחת תיק למשתמש קיים' : 'עריכת תיק';
+    $('employeeTitle').textContent = mode === 'create' ? 'עובד/ת חדש/ה' : 'עריכת תיק';
     form.querySelectorAll('[data-mode]').forEach(el => { el.hidden = !el.dataset.mode.split(' ').includes(mode); });
-    if (mode === 'member') {
-      const free = staff.filter(p => !employees.some(e => e.user_id === p.id));
-      if (!free.length) return toast('לכל משתמשי המערכת כבר יש תיק', 'error');
-      form.elements.user_id.innerHTML = options(free, null, 'בחרו משתמש');
-    }
     const titles = [...JOB_TITLE_OPTIONS];
     if (current?.job_title && !titles.includes(current.job_title)) titles.push(current.job_title);
     form.elements.job_title.innerHTML = options(titles.map(t => ({ id: t, name: t })), current?.job_title, 'ללא');
@@ -88,12 +85,6 @@ async function empAdminStart({ org, showSecret }) {
     $('employeeBackdrop').classList.add('open');
   }
 
-  form.elements.user_id.addEventListener('change', () => {
-    const p = staff.find(x => x.id === form.elements.user_id.value);
-    if (p?.job_title && [...form.elements.job_title.options].some(o => o.value === p.job_title)) form.elements.job_title.value = p.job_title;
-    fillApprovers(form.elements.approver_id.value);
-  });
-
   form.addEventListener('submit', async ev => {
     ev.preventDefault();
     if (busy) return;
@@ -101,8 +92,7 @@ async function empAdminStart({ org, showSecret }) {
     const f = form.elements;
     const details = { job_title: f.job_title.value || null, site_id: f.site_id.value || null, approver_id: f.approver_id.value || null };
     const name = f.full_name.value.trim();
-    if (mode !== 'member' && !name) return showMsg($('employeeMsg'), 'חסר שם', 'error');
-    if (mode === 'member' && !f.user_id.value) return showMsg($('employeeMsg'), 'בחרו משתמש', 'error');
+    if (!name) return showMsg($('employeeMsg'), 'חסר שם', 'error');
     busy = true;
     try {
       if (mode === 'edit') {
@@ -111,9 +101,6 @@ async function empAdminStart({ org, showSecret }) {
         });
         if (error) throw new Error(empError(error));
         toast('נשמר', 'success');
-      } else if (mode === 'member') {
-        await empCall('employee-account', { action: 'open_member', organization_id: org.id, user_id: f.user_id.value, ...details });
-        toast('התיק נפתח — המשתמש יראה ״התיק שלי״ בתפריט', 'success');
       } else {
         const out = await empCall('employee-account', { action: 'create', organization_id: org.id, full_name: name, phone: f.phone.value, ...details });
         showSecret(`עבור ${name}`, out.password,
@@ -130,7 +117,6 @@ async function empAdminStart({ org, showSecret }) {
 
   $('employeeCancel').addEventListener('click', () => $('employeeBackdrop').classList.remove('open'));
   $('addEmployeeBtn').addEventListener('click', () => open('create'));
-  $('openMemberFileBtn').addEventListener('click', () => open('member'));
 
   $('employeesList').addEventListener('click', async ev => {
     const btn = ev.target.closest('[data-do]');

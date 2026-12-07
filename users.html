@@ -86,9 +86,8 @@
     <div class="card-header">
       <h2>עובדים — תיק עובד</h2>
       <button class="btn btn-primary" id="addEmployeeBtn">+ עובד/ת חדש/ה</button>
-      <button class="btn btn-outline" id="openMemberFileBtn">פתיחת תיק למשתמש קיים</button>
     </div>
-    <p class="emp-who">לכל עובד/ת תיק פרטי: בקשות חופשה ואישורים. העובדים לא רואים שום נתון אחר של החברה.<br>
+    <p class="emp-who">לכל עובד/ת תיק פרטי: בקשות חופשה ואישורים. למשתמשי המערכת התיק נפתח אוטומטית. מוסיפים כאן רק עובדים בלי חשבון, והם לא רואים שום נתון אחר של החברה.<br>
       קישור הכניסה לעובדים: <bdi dir="ltr" id="workerLink" style="user-select:all;overflow-wrap:anywhere;"></bdi>
       <button type="button" class="emp-link" id="workerLinkCopy">העתקה</button></p>
     <div class="emp-people" id="employeesList"><div class="loading-overlay"><div class="spinner"></div></div></div>
@@ -101,7 +100,6 @@
     <div class="msg" id="employeeMsg" role="status" aria-live="polite"></div>
     <form id="employeeForm" novalidate>
       <div class="form-grid">
-        <div class="field full" data-mode="member"><label for="empUser">משתמש *</label><select id="empUser" name="user_id"></select></div>
         <div class="field full" data-mode="create edit"><label for="empName">שם מלא *</label><input type="text" id="empName" name="full_name" maxlength="120"></div>
         <div class="field" data-mode="create"><label for="empPhone">טלפון *</label><input type="tel" id="empPhone" name="phone" placeholder="050-1234567"></div>
         <div class="field"><label for="empJob">תפקיד</label><select id="empJob" name="job_title"></select></div>

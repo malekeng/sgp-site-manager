@@ -49,7 +49,7 @@
     if (!me) {
       $('empWho').textContent = '';
       $('empReminders').innerHTML = $('empNotices').innerHTML = '';
-      listEl.innerHTML = `<div class="emp-empty">${isWorker ? 'התיק אינו פעיל. פנו למעסיק.' : 'עדיין לא נפתח לך תיק עובד. בעל/ת החברה או מנהל/ת פותחים אותו בעמוד ״משתמשים״.'}</div>`;
+      listEl.innerHTML = `<div class="emp-empty">${isWorker ? 'התיק אינו פעיל. פנו למעסיק.' : 'אין לך תיק עובד פעיל. אפשר לפנות לבעל/ת החברה או למנהל/ת.'}</div>`;
       return;
     }
     $('empWho').textContent = [me.full_name, me.job_title, empSiteLabel(me.site), me.company,
