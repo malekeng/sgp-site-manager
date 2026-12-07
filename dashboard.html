@@ -24,7 +24,47 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 .dashboard-grid { display: grid; grid-template-columns: 1.7fr 1fr; column-gap: 24px; align-items: start; }
-@media (max-width: 1000px) { .dashboard-grid { grid-template-columns: 1fr; } }
+@media screen and (max-width: 1000px) {
+  .dashboard-grid { grid-template-columns: 1fr; }
+  .dashboard-side { order: -1; }
+}
+.notice-bar { background: #FFF6E0; border: 1px solid #F0C36D; border-radius: var(--radius-sm); margin-bottom: 8px; font-size: 13px; }
+.notice-bar summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; cursor: pointer; list-style: none; }
+.notice-bar summary::-webkit-details-marker { display: none; }
+.notice-more { flex-shrink: 0; text-decoration: underline; font-weight: 600; color: var(--navy); }
+.notice-more::after { content: 'פרטים'; }
+.notice-bar[open] .notice-more::after { content: 'סגירה'; }
+.notice-body { padding: 0 14px 12px; line-height: 1.6; }
+.att-more { display: none; }
+/* on a phone what needs attention comes first: before the module tiles and the boards */
+@media screen and (max-width: 900px) {
+  main.page { display: flex; flex-direction: column; }
+  .dashboard-grid { display: contents; }
+  .dashboard-side { order: 1; }
+  .dashboard-side > .card { margin: 4px 0 10px; }
+  .home-tiles { order: 2; }
+  .dashboard-main { order: 3; }
+  main.page > .dashboard-grid ~ * { order: 4; }
+  #attentionList { max-height: none !important; }
+  #attentionList:not(.open) .attach-item:nth-child(n+4) { display: none; }
+  .att-more { display: inline-flex; margin-top: 8px; }
+}
+@media screen and (max-width: 700px) {
+  .welcome-block { flex-wrap: nowrap; align-items: center; margin-bottom: 0; }
+  .welcome-block > .btn { flex-shrink: 0; white-space: nowrap; padding-inline: 12px; }
+  .welcome-block .avatar-md { width: 40px; height: 40px; }
+  .welcome-greeting { font-size: 20px; }
+  .welcome-meta { font-size: 13px; }
+  /* recent activity: two lines each — what and when, then the record, with its button beside them */
+  #recentList table, #recentList tbody { display: block; min-width: 0; }
+  #recentList tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  #recentList tr:last-child { border-bottom: 0; }
+  #recentList td { display: block; padding: 0; border: 0; }
+  #recentList td:nth-child(1) { grid-area: 1 / 1; }
+  #recentList td:nth-child(2) { grid-area: 2 / 1 / 3 / 3; overflow-wrap: anywhere; }
+  #recentList td:nth-child(3) { grid-area: 1 / 2; font-size: 12px; color: var(--steel); }
+  #recentList td:nth-child(4) { grid-area: 1 / 3 / 3 / 4; }
+}
 </style>
 </head>
 <body>
@@ -177,12 +217,12 @@ function greetingByHour() {
   // Owners hear about a coming change to the terms before it applies (js/policies.js).
   const policyNotices = typeof tadokUpcomingNotices === 'function' && profile.role === 'owner' ? tadokUpcomingNotices() : [];
   document.querySelector('main.page').prepend(...policyNotices.map(n => {
-    const bar = document.createElement('div');
-    bar.className = 'card';
-    bar.style.cssText = 'background:#FFF6E0;border-color:#F0C36D;';
+    // one line with what changes and when; the full text and the links are one tap away
+    const bar = document.createElement('details');
+    bar.className = 'notice-bar';
     const what = (n.terms !== TADOK_POLICY.terms ? 'תנאי השימוש, ' : '') + 'מדיניות הפרטיות ונספח עיבוד המידע';
-    bar.innerHTML = `<strong>${what} מתעדכנים ב-${esc(fmtDate(n.effective))}.</strong>
-      ${esc(n.summary || '')} לקריאה: <a href="privacy.html" target="_blank" rel="noopener">מדיניות הפרטיות</a> · <a href="dpa.html" target="_blank" rel="noopener">נספח עיבוד המידע</a>`;
+    bar.innerHTML = `<summary><strong>${what} מתעדכנים ב-${esc(fmtDate(n.effective))}.</strong><span class="notice-more"></span></summary>
+      <div class="notice-body">${esc(n.summary || '')} לקריאה: <a href="privacy.html" target="_blank" rel="noopener">מדיניות הפרטיות</a> · <a href="dpa.html" target="_blank" rel="noopener">נספח עיבוד המידע</a></div>`;
     return bar;
   }));
   // A closing notice from the platform operator, shown to the company's owners and admins.
@@ -221,7 +261,7 @@ function greetingByHour() {
       const canDelete = canEditSite || n.created_by === user.id;
       const topicColor = TOPIC_COLORS[n.topic] || 'var(--steel)';
       const topicBadge = n.topic
-        ? `<span style="display:inline-block;background:${topicColor};color:#fff;font-size:11px;font-weight:700;padding:2px 10px;border-radius:999px;margin-bottom:6px;">${esc(n.topic)}</span>`
+        ? `<span style="display:inline-block;background:${topicColor};color:#fff;font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;margin-bottom:6px;">${esc(n.topic)}</span>`
         : '';
       return `
         <div class="attach-item" style="align-items:flex-start;flex-direction:column;gap:4px;">
@@ -232,7 +272,7 @@ function greetingByHour() {
             </div>
             ${canDelete ? `<button type="button" class="icon-btn danger" data-del-notice="${n.id}" title="מחיקה" aria-label="מחיקה" style="flex-shrink:0;">${uiIcon('trash')}</button>` : ''}
           </div>
-          <span style="font-size:11.5px;color:var(--steel);">${authorName} · ${fmtDate(n.created_at)}</span>
+          <span style="font-size:12px;color:var(--steel);">${authorName} · ${fmtDate(n.created_at)}</span>
         </div>
       `;
     }).join('')}</div>`;
@@ -556,12 +596,15 @@ function greetingByHour() {
       host.innerHTML = '<p class="all-clear"><img class="ico3d" src="icons/nav/done.webp" alt="" aria-hidden="true" width="22" height="22">אין פריטים שדורשים תשומת לב כרגע</p>';
       return;
     }
-    host.innerHTML = warn + `<div class="attach-list">${items.slice(0, 10).map(it => `
+    const shown = items.slice(0, 10);
+    host.innerHTML = warn + `<div class="attach-list">${shown.map(it => `
       <a href="${it.href}" class="attach-item" style="text-decoration:none;color:inherit;">
-        <span class="att-text">${ico3d(it.ico, 24)}${it.dot ? `<span class="sev-dot sev-${it.dot}"></span>` : ''}<span>${esc(it.text)}</span></span>
-        <span style="color:var(--green-deep);font-weight:700;">←</span>
+        <span class="att-text">${ico3d(it.ico, 24)}${it.dot ? `<span class="sev-dot sev-${it.dot}"></span>` : ''}<span>${esc(rtlNumbers(it.text))}</span></span>
+        <span style="color:var(--green-ink);font-weight:600;">←</span>
       </a>
-    `).join('')}</div>`;
+    `).join('')}</div>`
+      + (shown.length > 3 ? `<button type="button" class="btn btn-outline btn-sm att-more">הצגת כל ${shown.length} הפריטים</button>` : '');
+    host.querySelector('.att-more')?.addEventListener('click', e => { host.classList.add('open'); e.currentTarget.remove(); });
   }
 
   async function loadRecent() {
@@ -607,7 +650,7 @@ function greetingByHour() {
     host.innerHTML = `<div class="table-wrap"><table><tbody>${merged.map(m => `
       <tr>
         <td style="white-space:nowrap;color:var(--steel);font-size:12px;">${esc(m.label)}</td>
-        <td>${esc(m.fmt(m.row) || '—')}</td>
+        <td>${esc(rtlNumbers(m.fmt(m.row) || '—'))}</td>
         <td style="white-space:nowrap;">${esc(fmtDate(m.row[m.dateField]))}</td>
         <td><a href="${m.hrefFn ? m.hrefFn(m.row) : m.href}" class="btn btn-sm btn-outline">פתח</a></td>
       </tr>
@@ -669,8 +712,8 @@ function greetingByHour() {
           <div data-photo="${i}" style="cursor:pointer;aspect-ratio:1;border-radius:12px;overflow:hidden;box-shadow:var(--shadow);">
             <img src="${d.url}" alt="" style="width:100%;height:100%;object-fit:cover;">
           </div>
-          <div style="font-size:11.5px;color:var(--steel);margin-top:6px;font-weight:600;">${esc(fmtDate(d.document_date))}</div>
-          ${d.notes ? `<div style="font-size:12.5px;color:var(--ink);margin-top:2px;line-height:1.4;">${esc(d.notes)}</div>` : ''}
+          <div style="font-size:12px;color:var(--steel);margin-top:6px;font-weight:500;">${esc(fmtDate(d.document_date))}</div>
+          ${d.notes ? `<div style="font-size:13px;color:var(--ink);margin-top:2px;line-height:1.4;">${esc(d.notes)}</div>` : ''}
         </div>
       `).join('')}
     </div>`;

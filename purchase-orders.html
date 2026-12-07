@@ -31,13 +31,13 @@
 .po-table { position: relative; }
 .po-table tbody tr[data-open] { cursor: pointer; }
 .po-table tr.is-overdue td:first-child { box-shadow: inset -3px 0 0 var(--danger); }
-.po-table a { color: inherit; font-weight: 700; text-decoration: none; }
+.po-table a { color: inherit; font-weight: 600; text-decoration: none; }
 .order-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .order-head h2 { margin: 0; }
 .unit-totals { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 .unit-pill {
   background: var(--bg); border: 1px solid var(--border); border-radius: 999px;
-  padding: 4px 12px; font-size: 12.5px; font-weight: 700; color: var(--navy);
+  padding: 4px 12px; font-size: 13px; font-weight: 600; color: var(--navy);
   font-variant-numeric: tabular-nums;
 }
 .supplied { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -49,43 +49,43 @@
 .po-lines td { vertical-align: middle; padding-inline: 4px; }
 .po-lines input, .po-lines select {
   width: 100%; min-width: 0; padding: 8px 9px; border: 2px solid var(--border); border-radius: var(--radius-sm);
-  font: inherit; font-size: 13.5px; background: var(--sheet); color: var(--navy);
+  font: inherit; font-size: 14px; background: var(--sheet); color: var(--navy);
 }
 .po-lines input:focus, .po-lines select:focus { outline: none; border-color: var(--green); }
 .po-lines input[inputmode] { font-variant-numeric: tabular-nums; }
-.po-c-no { width: 36px; text-align: center; color: var(--steel); font-weight: 700; }
+.po-c-no { width: 36px; text-align: center; color: var(--steel); font-weight: 600; }
 .po-c-sku { width: 88px; }
 .po-c-unit { width: 94px; }
 .po-c-qty { width: 76px; }
 .po-c-disc { width: 66px; }
 .po-c-price { width: 98px; }
-.po-c-total { width: 104px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.po-c-total { width: 104px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .po-c-del { width: 40px; }
 .po-add { margin-top: 10px; }
 .po-foot { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; margin-top: 16px; align-items: start; }
 .po-foot textarea { width: 100%; }
 .po-totals { border: 1.5px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
-.po-tot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 13.5px; font-weight: 600; color: var(--navy); }
+.po-tot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 500; color: var(--navy); }
 .po-tot b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .po-tot input { width: 58px; padding: 4px 6px; border: 2px solid var(--border); border-radius: 8px; font: inherit; text-align: center; }
 .po-tot input:disabled { border-color: transparent; background: none; color: inherit; padding: 4px 0; }
 .po-tot-sum { border-bottom: 0; background: var(--green-soft); }
-.po-tot-sum b { font-size: 17px; font-weight: 800; color: var(--green-deep); }
+.po-tot-sum b { font-size: 18px; font-weight: 700; color: var(--green-ink); }
 /* the sender and the delivery, as in the rebar order */
 .contact-row { display: grid; grid-template-columns: 1fr 1fr 1fr 32px; gap: 8px; align-items: center; margin-bottom: 6px; }
 .contact-row input { padding: 8px 10px; border: 2px solid var(--border); border-radius: var(--radius-sm); font: inherit; min-width: 0; }
 @media (max-width: 560px) { .contact-row { grid-template-columns: 1fr 1fr 32px; } .contact-row input[data-k="role"] { grid-column: 1 / -2; } }
 .sender-card { border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 10px 14px; }
 .sender-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 2px; }
-.sender-title { font-size: 13.5px; font-weight: 800; color: var(--navy); }
+.sender-title { font-size: 14px; font-weight: 700; color: var(--navy); }
 .sender-line { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; color: var(--navy); }
 .sender-line:first-child { border-top: 0; }
-.sender-k { font-size: 12px; font-weight: 700; color: var(--steel); }
+.sender-k { font-size: 12px; font-weight: 600; color: var(--steel); }
 .sender-v { min-width: 0; overflow-wrap: anywhere; }
-.sender-from { font-size: 11.5px; color: var(--steel-light); margin-inline-start: 6px; white-space: nowrap; }
+.sender-from { font-size: 12px; color: var(--steel); margin-inline-start: 6px; white-space: nowrap; }
 .sender-gap {
   display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 2px 0 0; margin-inline-start: 6px;
-  padding: 3px 10px; border-radius: 999px; background: rgba(255, 169, 64, 0.16); color: #8A5300; font-size: 12px; font-weight: 700;
+  padding: 3px 10px; border-radius: 999px; background: rgba(255, 169, 64, 0.16); color: #8A5300; font-size: 12px; font-weight: 600;
 }
 .sender-gap a { color: inherit; text-decoration: underline; }
 .sender-edit { display: none; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
@@ -107,7 +107,7 @@
   .po-lines tbody { display: block; }
   .po-lines tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--border); }
   .po-lines td { display: block; width: auto; padding: 0; border: 0; min-width: 0; }
-  .po-lines td[data-l]::before { content: attr(data-l); display: block; font-size: 11.5px; font-weight: 700; color: var(--steel); margin-bottom: 3px; }
+  .po-lines td[data-l]::before { content: attr(data-l); display: block; font-size: 12px; font-weight: 600; color: var(--steel); margin-bottom: 3px; }
   .po-lines td.po-c-no { display: none; }
   .po-lines td.po-c-desc { grid-column: 1 / -1; order: -1; }
   .po-lines td.po-c-del { grid-column: 3; justify-self: end; align-self: end; }

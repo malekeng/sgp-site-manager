@@ -27,11 +27,11 @@
 <style>
 .pa-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; align-items: start; }
 @media (max-width: 1000px) { .pa-grid { grid-template-columns: 1fr; } }
-.status-badge { font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
-.status-badge.active { background: rgba(34, 216, 107,0.14); color: var(--green-deep); }
+.status-badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.status-badge.active { background: rgba(34, 216, 107,0.14); color: var(--green-ink); }
 .status-badge.suspended { background: rgba(255,71,87,0.14); color: var(--danger); }
 .slug-chip {
-  font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px;
   background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px;
 }
 </style>
@@ -149,8 +149,8 @@
     <div class="modal-actions" style="justify-content:flex-start;">
       <button type="button" class="btn btn-primary" id="libUpload">העלאת הקבצים</button>
     </div>
-    <div id="libStatus" role="status" style="font-size:13px;font-weight:700;margin-bottom:8px;"></div>
-    <ul id="libList" style="font-size:12.5px;line-height:1.8;margin:0;padding-inline-start:18px;"></ul>
+    <div id="libStatus" role="status" style="font-size:13px;font-weight:600;margin-bottom:8px;"></div>
+    <ul id="libList" style="font-size:13px;line-height:1.8;margin:0;padding-inline-start:18px;"></ul>
   </div>
   </section>
 </main>
@@ -183,7 +183,7 @@
 <div class="modal-backdrop" id="companyModalBackdrop">
   <div class="modal">
     <h3 id="companyModalTitle">חברה חדשה</h3>
-    <p style="font-size:12.5px;color:var(--steel);margin-bottom:14px;">
+    <p style="font-size:13px;color:var(--steel);margin-bottom:14px;">
       תיווצר חברה חדשה, ובעליה יקבל הזמנה במייל. קוד החברה משמש בקישור הכניסה של הקבלנים ואינו ניתן לשינוי אחר כך.
     </p>
     <div id="companyMsg" class="msg"></div>
@@ -221,10 +221,10 @@
     <h3>סיסמה זמנית</h3>
     <p id="tempPassFor" style="font-size:13px;color:var(--steel);"></p>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--bg);border-radius:var(--radius-sm);padding:12px 14px;margin:12px 0;">
-      <bdi id="tempPassValue" dir="ltr" style="font-family:ui-monospace,Consolas,monospace;font-size:20px;font-weight:700;letter-spacing:1px;user-select:all;"></bdi>
+      <bdi id="tempPassValue" dir="ltr" style="font-family:ui-monospace,Consolas,monospace;font-size:20px;font-weight:600;letter-spacing:1px;user-select:all;"></bdi>
       <button type="button" class="btn btn-outline btn-sm" id="tempPassCopy">העתקה</button>
     </div>
-    <p id="tempPassNote" style="font-size:12.5px;line-height:1.6;"></p>
+    <p id="tempPassNote" style="font-size:13px;line-height:1.6;"></p>
     <div class="modal-actions">
       <button type="button" class="btn btn-primary" id="tempPassClose">סגירה</button>
     </div>
@@ -234,7 +234,7 @@
 <div class="modal-backdrop" id="opThreadBackdrop">
   <div class="modal sp-thread-modal" role="dialog" aria-modal="true" aria-labelledby="opThreadTitle">
     <h3 id="opThreadTitle"></h3>
-    <details><summary style="cursor:pointer;font-size:12.5px;color:var(--steel);">פרטי הפונה והפרטים הטכניים</summary><div id="opThreadCtx"></div></details>
+    <details><summary style="cursor:pointer;font-size:13px;color:var(--steel);">פרטי הפונה והפרטים הטכניים</summary><div id="opThreadCtx"></div></details>
     <div id="opThread" class="sp-thread"></div>
     <div id="opReplyMsg" class="msg"></div>
     <form id="opReplyForm">
@@ -530,12 +530,12 @@
 
     host.innerHTML = `<div class="attach-list">${data.map(r => `
       <div class="attach-item" style="align-items:flex-start;flex-direction:column;gap:6px;">
-        <div style="font-weight:800;">${esc(r.company_name)}</div>
-        <div style="font-size:12.5px;color:var(--steel);">
+        <div style="font-weight:700;">${esc(r.company_name)}</div>
+        <div style="font-size:13px;color:var(--steel);">
           ${esc(r.contact_name)} · ${esc(r.email)}${r.phone ? ' · ' + esc(r.phone) : ''}
         </div>
-        ${r.tax_id || r.address ? `<div style="font-size:12.5px;color:var(--steel);">${[r.tax_id ? 'ח.פ ' + esc(r.tax_id) : '', esc(r.address || '')].filter(Boolean).join(' · ')}</div>` : ''}
-        ${r.note ? `<div style="font-size:12.5px;">${esc(r.note)}</div>` : ''}
+        ${r.tax_id || r.address ? `<div style="font-size:13px;color:var(--steel);">${[r.tax_id ? 'ח.פ ' + esc(r.tax_id) : '', esc(r.address || '')].filter(Boolean).join(' · ')}</div>` : ''}
+        ${r.note ? `<div style="font-size:13px;">${esc(r.note)}</div>` : ''}
         <div class="header-actions" style="margin-top:4px;">
           <button class="btn btn-sm btn-primary" data-approve="${r.id}">אישור ופתיחת חברה</button>
           <button class="btn btn-sm btn-ghost" data-reject="${r.id}">דחייה</button>

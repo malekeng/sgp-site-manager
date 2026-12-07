@@ -487,9 +487,9 @@ function roRenderSections() {
           <table class="items-table">
             <thead><tr><th>מס'</th>${heads.map(h => `<th>${h}</th>`).join('')}<th>כמות</th><th>משקל יחידה (ק״ג)</th><th>סה״כ (ק״ג)</th>${track ? '<th>סופק</th>' : ''}<th><span class="sr-only">פעולות</span></th></tr></thead>
             <tbody>${body}</tbody>
-            ${rows.length ? `<tfoot><tr><td colspan="${heads.length + 1}" style="text-align:left;font-weight:800;">סה״כ ${sec.title}</td>
-              <td class="num-cell" style="font-weight:800;">${esc(fmtNum(totals.units, 0))}</td><td></td>
-              <td class="num-cell" style="font-weight:800;">${esc(fmtNum(totals.kg, 2))}</td>${track ? '<td></td>' : ''}<td></td></tr></tfoot>` : ''}
+            ${rows.length ? `<tfoot><tr><td colspan="${heads.length + 1}" style="text-align:left;font-weight:700;">סה״כ ${sec.title}</td>
+              <td class="num-cell" style="font-weight:700;">${esc(fmtNum(totals.units, 0))}</td><td></td>
+              <td class="num-cell" style="font-weight:700;">${esc(fmtNum(totals.kg, 2))}</td>${track ? '<td></td>' : ''}<td></td></tr></tfoot>` : ''}
           </table>
         </div>
       </div>`;
@@ -533,14 +533,14 @@ function roRenderSummary() {
         <div class="table-wrap"><table>
           <thead><tr><th>קוטר (מ״מ)</th><th class="num-cell">אורך (מטר)</th><th class="num-cell">משקל (ק״ג)</th></tr></thead>
           <tbody>${s.by_d.map(r => `<tr><td>${esc(fmtNum(r.d, 1))}</td><td class="num-cell">${esc(fmtNum(r.m, 1))}</td><td class="num-cell">${esc(n2(r.kg))}</td></tr>`).join('')}</tbody>
-          <tfoot><tr><td style="font-weight:800;">סה״כ</td>
-            <td class="num-cell" style="font-weight:800;">${esc(fmtNum(s.by_d.reduce((a, r) => a + r.m, 0), 1))}</td>
-            <td class="num-cell" style="font-weight:800;">${esc(n2(s.by_d.reduce((a, r) => a + r.kg, 0)))}</td></tr></tfoot>
+          <tfoot><tr><td style="font-weight:700;">סה״כ</td>
+            <td class="num-cell" style="font-weight:700;">${esc(fmtNum(s.by_d.reduce((a, r) => a + r.m, 0), 1))}</td>
+            <td class="num-cell" style="font-weight:700;">${esc(n2(s.by_d.reduce((a, r) => a + r.kg, 0)))}</td></tr></tfoot>
         </table></div>
         <div class="table-wrap"><table>
           <thead><tr><th>הזמנה</th><th class="num-cell">יחידות</th><th class="num-cell">משקל (טון)</th></tr></thead>
           <tbody>${Object.entries(RO_SECTIONS).map(([k, sec]) => `<tr><td>${sec.title}</td><td class="num-cell">${esc(fmtNum(s.sections[k].units, 0))}</td><td class="num-cell">${roTons(s.sections[k].kg)}</td></tr>`).join('')}</tbody>
-          <tfoot><tr><td style="font-weight:800;">סה״כ</td><td class="num-cell" style="font-weight:800;">${esc(fmtNum(s.units, 0))}</td><td class="num-cell" style="font-weight:800;">${esc(n2(s.total_t))}</td></tr></tfoot>
+          <tfoot><tr><td style="font-weight:700;">סה״כ</td><td class="num-cell" style="font-weight:700;">${esc(fmtNum(s.units, 0))}</td><td class="num-cell" style="font-weight:700;">${esc(n2(s.total_t))}</td></tr></tfoot>
         </table></div>
       </div>
     </div>`;
@@ -1725,7 +1725,7 @@ function roOpenReceiptDialog() {
     <div class="ocr-zone" id="rcZone">
       <img class="zone-ico" src="icons/nav/scan.webp" alt="" aria-hidden="true" width="44" height="44">
       <div>צלמו או גררו כאן את תעודת המשלוח (תמונה או PDF)</div>
-      <div style="font-size:11px;color:var(--steel);margin-top:4px;">התעודה נקראת אוטומטית ונבדקת מול השורות שתסמנו</div>
+      <div style="font-size:12px;color:var(--steel);margin-top:4px;">התעודה נקראת אוטומטית ונבדקת מול השורות שתסמנו</div>
       <input type="file" id="rcFile" accept="image/*,.pdf" style="display:none;">
     </div>
     <div class="ocr-progress" id="rcProgress"><div class="spinner"></div><span id="rcProgressText">מעבד...</span></div>
@@ -1734,7 +1734,7 @@ function roOpenReceiptDialog() {
       <div class="field"><label for="rcDate">תאריך קבלה</label><input type="date" id="rcDate" value="${roToday()}"></div>
       <div class="field"><label for="rcNotes">הערות</label><input id="rcNotes" maxlength="300"></div>
     </div>
-    <div class="card-header" style="margin-top:14px;padding:0;"><h2 style="font-size:15px;">מה הגיע</h2>
+    <div class="card-header" style="margin-top:14px;padding:0;"><h2 style="font-size:16px;">מה הגיע</h2>
       <div class="header-actions"><button type="button" class="btn btn-outline btn-sm" data-rc-mark>סמן הכל</button></div></div>
     <div class="table-wrap"><table class="items-table rc-lines">
       <thead><tr><th>שורה</th><th>נותר</th><th>הגיע הכל</th><th>כמות שהגיעה</th><th>קוטר</th><th>הוזמן</th><th>שרטוט / מידות</th></tr></thead>

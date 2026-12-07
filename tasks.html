@@ -47,18 +47,18 @@
   position: absolute; top: 0; right: 0; left: 0; height: 3px;
   background: var(--col-accent, var(--steel-light));
 }
-.kanban-col[data-status="todo"] { --col-accent: linear-gradient(90deg, var(--blue) 0%, var(--steel-light) 100%); }
+.kanban-col[data-status="todo"] { --col-accent: var(--blue); }
 .kanban-col[data-status="todo"]::before { background: var(--col-accent); }
-.kanban-col[data-status="in_progress"]::before { background: linear-gradient(90deg, var(--orange) 0%, #ffcb8a 100%); }
-.kanban-col[data-status="done"]::before { background: linear-gradient(90deg, var(--green) 0%, var(--green-deep) 100%); }
+.kanban-col[data-status="in_progress"]::before { background: var(--orange); }
+.kanban-col[data-status="done"]::before { background: var(--green); }
 .kanban-col.dragover { background: rgba(34, 216, 107,0.08); outline: 2px dashed var(--green); }
 .kanban-col-header {
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 12px; padding: 0 2px;
 }
-.kanban-col-header h3 { font-size: 14px; font-weight: 800; color: var(--navy); margin: 0; display: flex; align-items: center; gap: 6px; }
+.kanban-col-header h3 { font-size: 14px; font-weight: 700; color: var(--navy); margin: 0; display: flex; align-items: center; gap: 6px; }
 .kanban-count {
-  background: var(--sheet); color: var(--steel); font-size: 12px; font-weight: 700;
+  background: var(--sheet); color: var(--steel); font-size: 12px; font-weight: 600;
   padding: 2px 9px; border-radius: 999px;
 }
 .kanban-card {
@@ -69,7 +69,6 @@
   margin-bottom: 10px;
   box-shadow: var(--shadow);
   cursor: grab;
-  animation: rise-in 0.4s var(--ease-spring) both;
   transition: transform 0.25s var(--ease-spring), box-shadow 0.25s var(--ease-out), border-color 0.25s var(--ease-out);
 }
 .kanban-cards .kanban-card:nth-child(1) { animation-delay: 0.02s; }
@@ -77,21 +76,21 @@
 .kanban-cards .kanban-card:nth-child(3) { animation-delay: 0.1s; }
 .kanban-cards .kanban-card:nth-child(4) { animation-delay: 0.14s; }
 .kanban-cards .kanban-card:nth-child(5) { animation-delay: 0.18s; }
-.kanban-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: var(--border); }
+.kanban-card:hover { box-shadow: var(--shadow-md); border-color: var(--border); }
 .kanban-card:active { cursor: grabbing; }
 .kanban-card.dragging { opacity: 0.4; }
-.kanban-card-title { font-size: 14px; font-weight: 700; color: var(--ink); margin-bottom: 6px; line-height: 1.4; }
-.kanban-card-desc { font-size: 12.5px; color: var(--steel); margin-bottom: 8px; line-height: 1.4; }
+.kanban-card-title { font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 6px; line-height: 1.4; }
+.kanban-card-desc { font-size: 13px; color: var(--steel); margin-bottom: 8px; line-height: 1.4; }
 .kanban-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-.priority-badge { font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+.priority-badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
 .priority-badge.high { background: rgba(255,71,87,0.14); color: var(--danger); }
 .priority-badge.medium { background: rgba(255,157,66,0.16); color: #b5651d; }
-.priority-badge.low { background: rgba(34, 216, 107,0.14); color: var(--green-deep); }
-.due-badge { font-size: 11px; color: var(--steel); font-weight: 600; }
-.due-badge.overdue { color: var(--danger); font-weight: 800; }
+.priority-badge.low { background: rgba(34, 216, 107,0.14); color: var(--green-ink); }
+.due-badge { font-size: 12px; color: var(--steel); font-weight: 500; }
+.due-badge.overdue { color: var(--danger); font-weight: 700; }
 .assignee-pill {
   display: inline-flex; align-items: center; gap: 4px;
-  background: var(--bg); border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 700; color: var(--navy);
+  background: var(--bg); border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 600; color: var(--navy);
 }
 .kanban-card-actions { display: flex; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 </style>
@@ -237,7 +236,7 @@
             <span class="kanban-count">${colTasks.length}</span>
           </div>
           <div class="kanban-cards" data-status="${col.status}">
-            ${cardsHtml.join('') || '<p style="color:var(--steel);font-size:12.5px;text-align:center;padding:10px;">אין משימות</p>'}
+            ${cardsHtml.join('') || '<p style="color:var(--steel);font-size:13px;text-align:center;padding:10px;">אין משימות</p>'}
           </div>
         </div>
       `;
@@ -254,7 +253,7 @@
     const dueBadge = t.due_date ? `<span class="due-badge ${overdue ? 'overdue' : ''}">${uiIcon(overdue ? 'triangle-alert' : 'calendar', 12)} ${fmtDate(t.due_date)}</span>` : '';
     const assigneeName = memberName(t.assignee_id);
     const assigneePill = assigneeName ? `<span class="assignee-pill">${uiIcon('user', 12)}${esc(assigneeName)}</span>` : '';
-    const locationPill = t.location ? `<div style="font-size:11.5px;color:var(--steel);margin-top:4px;">${uiIcon('map-pin', 12)} ${esc(t.location)}</div>` : '';
+    const locationPill = t.location ? `<div style="font-size:12px;color:var(--steel);margin-top:4px;">${uiIcon('map-pin', 12)} ${esc(rtlNumbers(t.location))}</div>` : '';
 
     const docs = (taskDocs[t.id] || []).filter(d => isImageFile(d.file_name));
     let photosHtml = '';
@@ -279,8 +278,8 @@
 
     return `
       <div class="kanban-card" draggable="${canMove}" data-id="${t.id}">
-        <div class="kanban-card-title">${esc(t.title)}</div>
-        ${t.description ? `<div class="kanban-card-desc">${esc(t.description)}</div>` : ''}
+        <div class="kanban-card-title">${esc(rtlNumbers(t.title))}</div>
+        ${t.description ? `<div class="kanban-card-desc">${esc(rtlNumbers(t.description))}</div>` : ''}
         ${locationPill}
         <div class="kanban-card-meta">
           ${priorityBadge}

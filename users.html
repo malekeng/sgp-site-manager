@@ -30,6 +30,8 @@
 /* the hidden "פעולות" header (.sr-only) is position:absolute; without a positioned table it escapes
    the scrolling .table-wrap and widens the whole page on a phone */
 .users-table { position: relative; }
+#sitesBody { white-space: normal; }
+table:has(#sitesBody) { min-width: 0; }
 </style>
 </head>
 <body>
@@ -47,7 +49,7 @@
       <button class="btn btn-outline" id="addContractorBtn">+ קבלן חדש</button>
     </div>
     <div class="table-wrap">
-      <table class="users-table">
+      <table class="users-table records">
         <thead><tr><th>שם מלא</th><th>שם משתמש</th><th>אימייל</th><th>תפקיד מערכת</th><th>תפקיד בשטח</th><th>אתר</th><th><span class="sr-only">פעולות</span></th></tr></thead>
         <tbody id="usersBody">
           <tr class="empty-row"><td colspan="7"><div class="loading-overlay"><div class="spinner"></div></div></td></tr>
@@ -158,7 +160,7 @@
 <div class="modal-backdrop" id="contractorModalBackdrop">
   <div class="modal">
     <h3>קבלן חדש</h3>
-    <p style="font-size:12.5px;color:var(--steel);margin-bottom:14px;">
+    <p style="font-size:13px;color:var(--steel);margin-bottom:14px;">
       הקבלן יתחבר במסך נפרד (contractor-login.html) עם מספר טלפון וסיסמה, ויראה רק את המשימות המוטלות עליו.
     </p>
     <div id="contractorMsg" class="msg"></div>
@@ -247,10 +249,10 @@
     <h3>סיסמה זמנית</h3>
     <p id="tempPassFor" style="font-size:13px;color:var(--steel);"></p>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--bg);border-radius:var(--radius-sm);padding:12px 14px;margin:12px 0;">
-      <bdi id="tempPassValue" dir="ltr" style="font-family:ui-monospace,Consolas,monospace;font-size:20px;font-weight:700;letter-spacing:1px;user-select:all;"></bdi>
+      <bdi id="tempPassValue" dir="ltr" style="font-family:ui-monospace,Consolas,monospace;font-size:20px;font-weight:600;letter-spacing:1px;user-select:all;"></bdi>
       <button type="button" class="btn btn-outline btn-sm" id="tempPassCopy">העתקה</button>
     </div>
-    <p id="tempPassNote" style="font-size:12.5px;line-height:1.6;"></p>
+    <p id="tempPassNote" style="font-size:13px;line-height:1.6;"></p>
     <div class="modal-actions">
       <button type="button" class="btn btn-primary" id="tempPassClose">סגירה</button>
     </div>
@@ -316,12 +318,12 @@
         : esc((u.profile_sites || []).map(ps => ps.sites?.name).filter(Boolean).join(', ') || '—');
       return `
       <tr>
-        <td>${esc(u.full_name || '—')}</td>
-        <td>${esc(u.username)}</td>
-        <td>${esc(u.email)}</td>
-        <td>${esc(roleLabels[u.role] || u.role)}</td>
-        <td>${esc(u.job_title || '—')}</td>
-        <td>${siteNames}</td>
+        <td data-label="שם מלא">${esc(u.full_name || '—')}</td>
+        <td data-label="שם משתמש">${esc(u.username)}</td>
+        <td data-label="אימייל" class="is-wide">${esc(u.email)}</td>
+        <td data-label="תפקיד מערכת">${esc(roleLabels[u.role] || u.role)}</td>
+        <td data-label="תפקיד בשטח"${u.job_title ? '' : ' class="is-empty"'}>${esc(u.job_title || '—')}</td>
+        <td data-label="אתר">${siteNames}</td>
         <td class="row-actions">
           <div class="row-actions-inner">
             ${isOwner ? `
@@ -731,7 +733,7 @@
     if (error) { host.innerHTML = `<p style="color:var(--danger);">שגיאה: ${esc(error.message)}</p>`; return; }
     if (!data || !data.length) { host.innerHTML = '<p style="color:var(--steel);">אין בקשות ממתינות</p>'; return; }
 
-    host.innerHTML = (canInvite ? '' : '<p style="color:var(--steel);font-size:12.5px;margin-bottom:8px;">אישור בקשה והזמנת משתמשים — בעל החברה בלבד.</p>') + `<div class="attach-list">${data.map(r => `
+    host.innerHTML = (canInvite ? '' : '<p style="color:var(--steel);font-size:13px;margin-bottom:8px;">אישור בקשה והזמנת משתמשים — בעל החברה בלבד.</p>') + `<div class="attach-list">${data.map(r => `
       <div class="attach-item">
         <span><strong>${esc(r.first_name)} ${esc(r.last_name)}</strong> · ${esc(r.email)} <span style="color:var(--steel);font-size:12px;">· ${esc(fmtDate(r.created_at))}</span></span>
         <span style="display:flex;gap:6px;">

@@ -53,7 +53,7 @@
       <div class="field"><label>מתאריך</label><input type="date" id="filterFrom"></div>
       <div class="field"><label>עד תאריך</label><input type="date" id="filterTo"></div>
     </div>
-    <div style="margin-top:14px;font-size:12.5px;color:var(--steel);" id="filterSummary"></div>
+    <div style="margin-top:14px;font-size:13px;color:var(--steel);" id="filterSummary"></div>
   </div>
 
   <div class="reports-grid">
@@ -61,7 +61,7 @@
 
   <div class="card">
     <div class="card-header"><h2 class="with-ico"><img class="ico3d" src="icons/nav/reports.webp" alt="" aria-hidden="true" width="26" height="26">ייצוא דוחות</h2></div>
-    <p style="font-size:12.5px;color:var(--steel);margin:-4px 0 12px;">כל מודול כ-PDF מעוצב להדפסה, או כקובץ Excel לעבודה עם הנתונים.</p>
+    <p style="font-size:13px;color:var(--steel);margin:-4px 0 12px;">כל מודול כ-PDF מעוצב להדפסה, או כקובץ Excel לעבודה עם הנתונים.</p>
     <div class="export-list">
       <div class="export-row">
         <img class="ico3d" src="icons/nav/concrete.webp" alt="" aria-hidden="true" width="28" height="28">
@@ -134,7 +134,7 @@
 
   <div class="card">
     <div class="card-header"><h2 class="with-ico"><img class="ico3d" src="icons/nav/quality.webp" alt="" aria-hidden="true" width="26" height="26">דוח איכות שבועי</h2></div>
-    <p style="font-size:12.5px;color:var(--steel);margin:-4px 0 12px;">
+    <p style="font-size:13px;color:var(--steel);margin:-4px 0 12px;">
       לפי המפרט הכללי לבקרת איכות: יציקות השבוע, ממצאים מהתעודות ודוחות המעבדה, תוצאות מעבדה מול הדרישה, בקרות איכות ונקודות עצירה, אי-התאמות פתוחות, אספקות ומשימות מהישיבות — הכול נאסף אוטומטית, בלי מילוי.
     </p>
     <div class="form-grid" style="margin-bottom:12px;">
@@ -146,7 +146,7 @@
 
   <div class="card">
     <div class="card-header"><h2>ייצוא מלא של המערכת</h2></div>
-    <p style="font-size:12.5px;color:var(--steel);margin-bottom:14px;">
+    <p style="font-size:13px;color:var(--steel);margin-bottom:14px;">
       קובץ אחד מרוכז הכולל את כל המודולים שיש בהם נתונים בטווח שנבחר: בטון, ברזל, לוח״דים, השוואת מחירים, קבלנים/ספקים/ציוד/חומר, בקרת איכות, תיק מתקן, חריגים, יועצים ומתכננים, משימות, וסיכומי ישיבות.
     </p>
     <div class="header-actions">
@@ -983,12 +983,12 @@
       notices.push(`${unresolved} קבצים מוצגים אך לא ניתן לפתוח אותם כרגע, ולכן אינם נכללים בכפתור "הורד הכל".`);
     }
     const noticeHtml = notices.length
-      ? `<p style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px 14px;font-size:12.5px;color:var(--steel);margin:0 0 14px;">${notices.map(esc).join('<br>')}</p>`
+      ? `<p style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px 14px;font-size:13px;color:var(--steel);margin:0 0 14px;">${notices.map(esc).join('<br>')}</p>`
       : '';
 
     host.innerHTML = noticeHtml + renderOrder.map(key => `
       <div style="margin-bottom:18px;">
-        <div style="font-size:13px;font-weight:800;color:var(--navy);margin-bottom:8px;display:flex;align-items:center;gap:8px;">${ico3d((GROUP_ICONS[key] || ['documents'])[0], 22)}${GROUP_ICONS[key] ? GROUP_ICONS[key][1] : esc(key)} (${groups[key].length})</div>
+        <div style="font-size:13px;font-weight:700;color:var(--navy);margin-bottom:8px;display:flex;align-items:center;gap:8px;">${ico3d((GROUP_ICONS[key] || ['documents'])[0], 22)}${GROUP_ICONS[key] ? GROUP_ICONS[key][1] : esc(key)} (${groups[key].length})</div>
         <div class="attach-list">${groups[key].map(i => renderDocItem(resolved[i], i)).join('')}</div>
       </div>
     `).join('');

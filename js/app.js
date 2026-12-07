@@ -111,6 +111,13 @@ const JOB_TITLE_OPTIONS = [
   'מהנדס בטיחות',
 ];
 
+// "מרתף -1": in right-to-left text a leading minus lands on the far side of its number. The number
+// is isolated as left-to-right (what <bdi dir="ltr"> does). For showing only: never put the result
+// in a form field or in anything that is saved.
+function rtlNumbers(text) {
+  return String(text ?? '').replace(/(^|[\s(\[\/])(-\d+(?:\.\d+)?)/g, '$1\u2066$2\u2069');
+}
+
 function esc(s) {
   if (s === null || s === undefined) return '';
   return String(s)
@@ -269,7 +276,7 @@ async function renderHeader(activePage, profile, site, org) {
   // A person can belong to more than one company; show a switcher only when they do.
   const allOrgs = org?.__allOrgs || [];
   const orgControl = who.platformBrand ? `<div class="brand-org">${esc(who.brandName)}</div>` : allOrgs.length > 1
-    ? `<select class="site-badge" id="orgSwitcher" style="cursor:pointer;font-weight:800;">
+    ? `<select class="site-badge" id="orgSwitcher" style="cursor:pointer;font-weight:700;">
         ${allOrgs.map(o => `<option value="${o.id}" ${o.id === org.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}
        </select>`
     : (org?.name ? `<div class="brand-org">${esc(org.name)}</div>` : '');

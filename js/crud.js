@@ -175,12 +175,14 @@ async function initCrudPage(config) {
     const ico = pageIco(config.activePage);
     host.innerHTML =
       statCardHtml({ ico, label: ico ? 'סה"כ רשומות' : `${config.icon || '📋'} סה"כ רשומות`, value: state.rows.length }) +
-      statCardHtml({ ico: 'updated', label: 'עודכן לאחרונה', value: lastUpdated, valueStyle: 'font-size:20px;' });
+      statCardHtml({ ico: 'updated', label: 'עודכן לאחרונה', value: lastUpdated });
   }
 
   function renderTable() {
     const thead = document.getElementById('tableHead');
     const tbody = document.getElementById('tableBody');
+    // on a phone each row of this table is a card (css: table.records)
+    tbody.closest('table').classList.add('records');
     thead.innerHTML = '<tr>' + config.columns.map(c => `<th>${esc(c.label)}</th>`).join('') + '<th>מסמכים</th><th>עודכן</th><th></th></tr>';
 
     // a page may narrow the table (e.g. one stage of the licensing path)
@@ -200,11 +202,13 @@ async function initCrudPage(config) {
           else if (c.type === 'number') out = esc(fmtNum(v, c.digits ?? 2));
           else if (c.type === 'boolean') out = esc(v ? (c.trueLabel || 'כן') : (c.falseLabel || 'לא'));
           else if (c.type === 'multiline') {
-            out = String(v).split(/[\n,]+/).map(s => s.trim()).filter(Boolean).map(esc).join('<br>');
+            out = String(v).split(/[\n,]+/).map(s => s.trim()).filter(Boolean).map(s => esc(rtlNumbers(s))).join('<br>');
           }
-          else out = esc(String(v));
+          else out = esc(rtlNumbers(v));
         }
-        return `<td class="${c.type === 'number' ? 'num-cell' : ''}">${out}</td>`;
+        const kind = [c.type === 'number' && 'num-cell', c.type === 'multiline' && 'is-wide', out === '—' && 'is-empty']
+          .filter(Boolean).join(' ');
+        return `<td class="${kind}" data-label="${esc(c.label)}">${out}</td>`;
       }).join('');
       const docCount = state.docCounts[row.id] || 0;
       // a dot for what the documents say: red = fails the standard, orange = check, green = matches
@@ -214,13 +218,13 @@ async function initCrudPage(config) {
         ? `<button type="button" class="di-dot di-dot-${ins.level}" data-insight="${row.id}" title="${esc(topCheck.text)}" aria-label="מהמסמכים: ${esc(topCheck.text)}"></button>`
         : '';
       const docCell = docCount
-        ? `<td><span class="doc-badge" data-docs="${row.id}">${uiIcon('paperclip', 13)}${docCount}</span>${dot}</td>`
-        : `<td class="cell-muted">—</td>`;
+        ? `<td data-label="מסמכים"><span class="doc-badge" data-docs="${row.id}">${uiIcon('paperclip', 13)}${docCount}</span>${dot}</td>`
+        : `<td class="cell-muted is-empty" data-label="מסמכים">—</td>`;
       const whoId = row.updated_by || row.created_by;
       const when = row.updated_at || row.created_at;
       const auditCell = whoId || when
-        ? `<td class="audit-cell"><div class="audit-who">${esc(whoId ? (state.profileNames[whoId] || 'משתמש') : '—')}</div><div class="audit-when">${esc(fmtDateTime(when))}</div></td>`
-        : `<td class="cell-muted">—</td>`;
+        ? `<td class="audit-cell" data-label="עודכן"><div class="audit-who">${esc(whoId ? (state.profileNames[whoId] || 'משתמש') : '—')}</div><div class="audit-when">${esc(fmtDateTime(when))}</div></td>`
+        : `<td class="cell-muted is-empty" data-label="עודכן">—</td>`;
       const qt = config.quickToggle;
       const toggleBtn = qt
         ? `<button class="icon-btn" data-toggle="${row.id}" title="${row[qt.key] ? qt.trueAction : qt.falseAction}">${(l => l && l.icon ? uiIcon(l.icon) : l)(row[qt.key] ? qt.trueLabel : qt.falseLabel)}</button>`
@@ -355,7 +359,7 @@ async function initCrudPage(config) {
         return `<div class="field${full}"><label>${f.label}${f.required ? ' *' : ''}</label>
           <input type="text" name="${f.key}" list="${f.key}_list" autocomplete="off" placeholder="בחרו או הקלידו ידנית" ${f.required ? 'required' : ''}>
           <datalist id="${f.key}_list">${(f.options || []).map(o => `<option value="${esc(o)}">`).join('')}</datalist>
-          <div style="font-size:11px;color:var(--steel);margin-top:4px;">ניתן לבחור מהרשימה או להקליד ערך חופשי</div>
+          <div style="font-size:12px;color:var(--steel);margin-top:4px;">ניתן לבחור מהרשימה או להקליד ערך חופשי</div>
         </div>`;
       }
       if (f.type === 'textarea') {

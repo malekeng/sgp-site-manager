@@ -652,7 +652,7 @@ function poOpenReceiptDialog() {
       <div class="field"><label for="rcDate">תאריך קבלה</label><input type="date" id="rcDate" value="${poToday()}"></div>
       <div class="field"><label for="rcNotes">הערות</label><input id="rcNotes" maxlength="300"></div>
     </div>
-    <div class="card-header" style="margin-top:14px;padding:0;"><h2 style="font-size:15px;">מה הגיע</h2>
+    <div class="card-header" style="margin-top:14px;padding:0;"><h2 style="font-size:16px;">מה הגיע</h2>
       <div class="header-actions"><button type="button" class="btn btn-outline btn-sm" data-rc-mark>סמן הכל</button></div></div>
     <div class="table-wrap"><table class="po-table rc-lines">
       <thead><tr><th>פריט</th><th>הוזמן</th><th>נותר</th><th>הגיע הכל</th><th>כמות שהגיעה</th></tr></thead>

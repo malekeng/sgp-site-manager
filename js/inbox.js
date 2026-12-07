@@ -105,7 +105,7 @@ async function inboxPageInit() {
       }
       host.innerHTML = data.map(a => `
         <div class="attach-item" style="flex-wrap:wrap;gap:8px;">
-          <span style="min-width:110px;font-weight:600;">${a.kind === 'company' ? 'כתובת החברה' : esc(a.site_name || '')}</span>
+          <span style="min-width:110px;font-weight:500;">${a.kind === 'company' ? 'כתובת החברה' : esc(a.site_name || '')}</span>
           <span style="${INBOX_MONO}">${esc(a.address)}</span>
           <button class="btn btn-sm btn-outline" data-copy="${esc(a.address)}">העתקה</button>
         </div>`).join('');
@@ -255,14 +255,14 @@ async function inboxPageInit() {
           <strong style="word-break:break-all;">${esc(row.file_name)}</strong>
           <button class="btn btn-sm btn-ghost" data-view>תצוגה</button>
         </div>
-        <div style="font-size:12.5px;color:var(--steel);margin:4px 0 8px;">
+        <div style="font-size:13px;color:var(--steel);margin:4px 0 8px;">
           ${esc(m.from_name || m.from_email || '')}${m.subject ? ' · ' + esc(m.subject) : ''} · ${esc(fmtDate(m.received_at || row.created_at))}
           ${row.site_id && state.sites[row.site_id] ? ' · ' + esc(state.sites[row.site_id]) : ''}
         </div>
-        <div style="font-weight:600;margin-bottom:4px;">${esc(inboxWhat(ex))}</div>
+        <div style="font-weight:500;margin-bottom:4px;">${esc(inboxWhat(ex))}</div>
         ${row._error ? `<div style="color:var(--danger);font-size:13px;">${esc(row._error)}</div>` : ''}
         ${open ? suggestionHtml(row) : ''}
-        ${open && dup ? `<div class="inbox-sug" style="color:var(--danger);font-weight:600;">⚠ ${esc(sameReportText(dup))}</div>` : ''}
+        ${open && dup ? `<div class="inbox-sug" style="color:var(--danger);font-weight:500;">⚠ ${esc(sameReportText(dup))}</div>` : ''}
         ${state_}
         ${open ? insightsHtml(row) : ''}
         ${actions ? `<div class="header-actions" style="margin-top:10px;">${actions}</div>` : ''}

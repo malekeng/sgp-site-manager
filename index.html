@@ -24,12 +24,12 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 .otp-input {
-  font-size: 26px; letter-spacing: 10px; text-align: center;
+  font-size: 24px; letter-spacing: 10px; text-align: center;
   font-variant-numeric: tabular-nums;
 }
 .switch-link {
   display: block; text-align: center; font-size: 13px; color: var(--steel);
-  margin-top: 14px; cursor: pointer; font-weight: 600;
+  margin-top: 14px; cursor: pointer; font-weight: 500;
   padding: 8px; border-radius: 8px;
 }
 .switch-link:hover { color: var(--navy); text-decoration: underline; }
@@ -37,16 +37,16 @@
 .password-wrap { position: relative; }
 .password-wrap input { padding-left: 42px; }
 .password-toggle {
-  position: absolute; left: 8px; top: 50%; transform: translateY(-50%);
-  width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
-  border-radius: 8px; font-size: 15px; color: var(--steel); cursor: pointer;
+  position: absolute; top: 50%; transform: translateY(-50%);
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 8px; font-size: 16px; color: var(--steel); cursor: pointer;
 }
 .password-toggle:hover { background: var(--bg); color: var(--navy); }
 
 .btn:disabled { opacity: 0.6; pointer-events: none; }
 
 .field.field-error input { border-color: var(--danger) !important; }
-.field-error-msg { color: var(--danger); font-size: 12px; font-weight: 600; margin-top: 4px; display: none; }
+.field-error-msg { color: var(--danger); font-size: 12px; font-weight: 500; margin-top: 4px; display: none; }
 .field.field-error .field-error-msg { display: block; }
 
 .step-dots { display: flex; justify-content: center; gap: 6px; margin-bottom: 22px; }
@@ -75,14 +75,14 @@
       <h2>ניהול אתרי בנייה,<br>מסודר במקום אחד.</h2>
       <p>יומני יציקות, משלוחי ברזל, כתבי כמויות, משימות ודוחות — כל הצוות רואה את אותה תמונה מעודכנת, בזמן אמת.</p>
     </div>
-    <div class="auth-visual-foot"><span class="dot"></span>ניהול אתרי בנייה</div>
+    <div class="auth-visual-foot">ניהול אתרי בנייה</div>
   </div>
   <div class="auth-form-panel" style="padding-bottom:max(20px, env(safe-area-inset-bottom));">
   <div class="auth-card" id="authCard">
     <div class="auth-brand"><img src="brand/tadok-logo-transparent.png" alt="TADOK"></div>
     <div class="tagline">מערכת ניהול אתרי בנייה</div>
 
-    <div class="step-dots" id="stepDots">
+    <div class="step-dots" id="stepDots" style="display:none">
       <span class="active" data-step="1"></span>
       <span data-step="2"></span>
       <span data-step="3"></span>
@@ -178,10 +178,10 @@
         <input id="signupOrg" type="text" name="org_slug" required autocomplete="off" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="לדוגמה: sgp">
         <div class="field-hint">את הקוד מקבלים מהחברה. הבקשה תגיע רק לחברה עם הקוד הזה.</div>
       </div>
-      <div style="background:var(--bg);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:14px;font-size:11.5px;color:var(--steel);line-height:1.6;text-align:right;">
+      <div style="background:var(--bg);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:14px;font-size:12px;color:var(--steel);line-height:1.6;text-align:right;">
         הפרטים שתמלאו (שם ואימייל) ישמשו אך ורק לצורך זיהוי וניהול הגישה שלכם למערכת, ולא יועברו לצד שלישי מלבד ספקי התשתית המפורטים ב<a href="privacy.html" target="_blank" rel="noopener">מדיניות הפרטיות</a>.
       </div>
-      <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--ink);margin-bottom:16px;cursor:pointer;text-align:right;">
+      <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;color:var(--ink);margin-bottom:16px;cursor:pointer;text-align:right;">
         <input type="checkbox" id="signupConsent" required style="margin-top:3px;flex-shrink:0;">
         <span>אני מאשר/ת שהבנתי כיצד ישמשו הפרטים שמסרתי, ומסכים/ה לשמירתם לצורך ניהול המשתמשים במערכת.</span>
       </label>
@@ -217,7 +217,7 @@
         <label for="csNote">משהו שכדאי שנדע (אופציונלי)</label>
         <textarea id="csNote" name="note" rows="2"></textarea>
       </div>
-      <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--ink);margin-bottom:16px;cursor:pointer;text-align:right;">
+      <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;color:var(--ink);margin-bottom:16px;cursor:pointer;text-align:right;">
         <input type="checkbox" id="csConsent" required style="margin-top:3px;flex-shrink:0;">
         <span>קראתי ואני מסכים/ה ל<a href="terms.html" target="_blank" rel="noopener">תנאי השימוש</a> ול<a href="privacy.html" target="_blank" rel="noopener">מדיניות הפרטיות</a>, ואני מוסמך/ת לפעול בשם החברה.</span>
       </label>
@@ -252,7 +252,7 @@ function showScreen(el) {
   requestAnimationFrame(() => el.classList.remove('entering'));
   hideMsg();
   const step = STEP_OF[el.id];
-  document.getElementById('stepDots').style.display = step ? 'flex' : 'none';
+  document.getElementById('stepDots').style.display = step > 1 ? 'flex' : 'none';
   if (step) {
     document.querySelectorAll('#stepDots span').forEach(dot => {
       dot.classList.toggle('active', Number(dot.dataset.step) <= step);

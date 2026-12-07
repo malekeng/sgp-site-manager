@@ -41,6 +41,9 @@ function sgpEsc(s) {
     .replace(/'/g, '&#39;');
 }
 
+// "מרתף -1": keeps a leading minus with its number on paper too (rtlNumbers, js/app.js)
+const sgpPdfNumbers = s => (typeof rtlNumbers === 'function' ? rtlNumbers(s) : s);
+
 // `full`: show long text whole (card layout) instead of trimming it to fit a table cell.
 function sgpFmtPdfCell(v, col, full = false) {
   if (col.type === 'docs') {
@@ -64,7 +67,7 @@ function sgpFmtPdfCell(v, col, full = false) {
   if (col.type === 'date') return sgpEsc(fmtDate(v));
   if (col.type === 'number') return `<span style="font-variant-numeric:tabular-nums;font-weight:600;">${sgpEsc(fmtNum(v, col.digits ?? 2))}</span>`;
   if (col.type === 'multiline') {
-    return sgpEsc(String(v)).split(/[\n,]+/).map(s => s.trim()).filter(Boolean).join('<br>');
+    return sgpEsc(String(v)).split(/[\n,]+/).map(s => s.trim()).filter(Boolean).map(sgpPdfNumbers).join('<br>');
   }
   let s = sgpEsc(String(v));
   if (!full && s.length > 140) {
@@ -73,7 +76,7 @@ function sgpFmtPdfCell(v, col, full = false) {
     if (lastSpace > 80) cut = cut.slice(0, lastSpace);
     s = cut.trim() + '…';
   }
-  return s;
+  return sgpPdfNumbers(s);
 }
 
 function sgpGeneratedAt() {

@@ -85,10 +85,10 @@ async function inboxSettingsMount(host, { org, sites, onChange }) {
       </div>
 
       <h3 style="font-size:14px;margin:18px 0 6px;">כתובת לכל אתר</h3>
-      <p style="font-size:12.5px;color:var(--steel);margin-bottom:8px;">מה שמגיע לכתובת של אתר שייך לאתר מהרגע הראשון, וצוות האתר רואה אותו.</p>
+      <p style="font-size:13px;color:var(--steel);margin-bottom:8px;">מה שמגיע לכתובת של אתר שייך לאתר מהרגע הראשון, וצוות האתר רואה אותו.</p>
       ${sites.length ? sites.map(s => `
         <div class="attach-item" style="flex-wrap:wrap;gap:8px;">
-          <span style="min-width:110px;font-weight:600;">${esc(s.name)}</span>
+          <span style="min-width:110px;font-weight:500;">${esc(s.name)}</span>
           <input type="text" dir="ltr" maxlength="20" placeholder="atech" aria-label="קוד לאתר ${esc(s.name)}"
                  value="${esc(codeOf[s.id] || '')}" data-inbox-code="${esc(s.id)}" style="width:110px;">
           ${codeOf[s.id] ? `<span style="${INBOX_MONO}">${esc(inboxShortAddress(org.slug, codeOf[s.id]))}</span>
@@ -96,7 +96,7 @@ async function inboxSettingsMount(host, { org, sites, onChange }) {
         </div>`).join('') : '<p class="empty-state">אין אתרים</p>'}
 
       <h3 style="font-size:14px;margin:18px 0 6px;">שולחים מאושרים</h3>
-      <p style="font-size:12.5px;color:var(--steel);margin-bottom:8px;">כתובות של אנשי החברה מאושרות תמיד. מייל משולח אחר, או מייל שלא הוכח שנשלח באמת מהדומיין של השולח, ממתין לאישור.</p>
+      <p style="font-size:13px;color:var(--steel);margin-bottom:8px;">כתובות של אנשי החברה מאושרות תמיד. מייל משולח אחר, או מייל שלא הוכח שנשלח באמת מהדומיין של השולח, ממתין לאישור.</p>
       ${senders.map(s => `
         <div class="attach-item">
           <span style="${INBOX_MONO}">${esc(s.pattern)}</span>

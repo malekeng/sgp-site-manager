@@ -55,7 +55,7 @@ function createAttachWidget(container, options = {}) {
       <div class="attach-zone" tabindex="0">
         <img class="zone-ico" src="icons/nav/upload.webp" alt="" aria-hidden="true" width="40" height="40">
         <div id="attachZoneLabel">גררו קבצים לכאן או לחצו לבחירה — ניתן לבחור כמה קבצים ביחד</div>
-        <div style="font-size:11px;margin-top:4px;">תמונות, PDF, Word, Excel — עד 10MB לקובץ</div>
+        <div style="font-size:12px;margin-top:4px;">תמונות, PDF, Word, Excel — עד 10MB לקובץ</div>
       </div>
       <input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.xlsm,.csv" style="display:none;">
       <div class="attach-list"></div>
@@ -103,7 +103,7 @@ function createAttachWidget(container, options = {}) {
       const isDeliveryNote = entry.docType === 'delivery_note';
       const dateInput = isDeliveryNote ? `
         <span style="display:flex;align-items:center;gap:4px;">
-          <label style="font-size:11px;color:var(--steel);white-space:nowrap;">תאריך קבלה:</label>
+          <label style="font-size:12px;color:var(--steel);white-space:nowrap;">תאריך קבלה:</label>
           <input type="date" class="attach-date" data-i="${i}" value="${entry.documentDate || ''}" style="font-size:12px;padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--sheet);">
         </span>` : '';
       return `

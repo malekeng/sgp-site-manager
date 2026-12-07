@@ -42,25 +42,25 @@
   border-radius: var(--radius-sm);
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
 }
-.calc-preview-formula { font-size: 12.5px; color: var(--steel); font-family: 'JetBrains Mono', ui-monospace, monospace; }
+.calc-preview-formula { font-size: 13px; color: var(--steel); font-family: 'JetBrains Mono', ui-monospace, monospace; }
 .calc-preview-result {
-  font-size: 22px; font-weight: 800; color: var(--green-deep);
+  font-size: 24px; font-weight: 700; color: var(--green-ink);
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.calc-preview-unit { font-size: 13px; font-weight: 700; color: var(--steel); }
+.calc-preview-unit { font-size: 13px; font-weight: 600; color: var(--steel); }
 .calc-badge {
-  font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
   background: var(--bg); color: var(--steel); white-space: nowrap;
 }
 .calc-badge.volume { background: rgba(61,158,255,0.14); color: var(--blue); }
-.calc-badge.area { background: rgba(34, 216, 107,0.14); color: var(--green-deep); }
+.calc-badge.area { background: rgba(34, 216, 107,0.14); color: var(--green-ink); }
 .calc-badge.linear { background: rgba(255,157,66,0.16); color: #b5651d; }
 .calc-badge.count { background: rgba(124,77,255,0.14); color: var(--purple); }
 .calc-badge.weight { background: rgba(255,71,87,0.14); color: var(--danger); }
 .unit-totals { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 .unit-total-chip {
   background: var(--bg); border: 1px solid var(--border); border-radius: 999px;
-  padding: 4px 12px; font-size: 12.5px; font-weight: 700; color: var(--navy);
+  padding: 4px 12px; font-size: 13px; font-weight: 600; color: var(--navy);
   font-variant-numeric: tabular-nums;
 }
 /* the hidden "פעולות" header (.sr-only) is position:absolute; without a positioned table it escapes
@@ -105,7 +105,7 @@
       <table class="items-table">
         <thead><tr><th>מס'</th><th>תיאור</th><th>סוג חישוב</th><th>מכפיל</th><th>אורך</th><th>רוחב</th><th>גובה</th><th>פחת</th><th>סה"כ</th><th><span class="sr-only">פעולות</span></th></tr></thead>
         <tbody id="itemsBody"></tbody>
-        <tfoot><tr><td colspan="8" style="text-align:left;font-weight:800;">סה"כ לפי יחידת מדידה</td><td colspan="2" id="itemsGrandTotal"></td></tr></tfoot>
+        <tfoot><tr><td colspan="8" style="text-align:left;font-weight:700;">סה"כ לפי יחידת מדידה</td><td colspan="2" id="itemsGrandTotal"></td></tr></tfoot>
       </table>
     </div>
   </div>
@@ -149,13 +149,13 @@
 
       <div class="attach-zone" id="ocrZone" style="margin-top:14px;margin-bottom:16px;">
         <img class="zone-ico" src="icons/nav/scan.webp" alt="" aria-hidden="true" width="44" height="44"><div>גררו לכאן קובץ (תמונה או PDF) של כתב הכמויות, או לחצו לבחירה</div>
-        <div style="font-size:11px;color:var(--steel);margin-top:4px;">זיהוי טקסט אוטומטי — בדקו את התוצאה לפני ייבוא</div>
+        <div style="font-size:12px;color:var(--steel);margin-top:4px;">זיהוי טקסט אוטומטי — בדקו את התוצאה לפני ייבוא</div>
         <input type="file" id="ocrInput" accept="image/*,.pdf" style="display:none;">
       </div>
       <div class="ocr-progress" id="ocrProgress"><div class="spinner"></div><span id="ocrProgressText">מעבד...</span></div>
 
       <div id="ocrPreviewWrap" style="display:none;">
-        <div style="font-size:13px;font-weight:700;color:var(--navy);margin-bottom:8px;">שורות שזוהו — ניתן לערוך או למחוק לפני ייבוא</div>
+        <div style="font-size:13px;font-weight:600;color:var(--navy);margin-bottom:8px;">שורות שזוהו — ניתן לערוך או למחוק לפני ייבוא</div>
         <div id="ocrPreviewList"></div>
         <button type="button" class="btn btn-ghost btn-sm" id="ocrAddRowBtn" style="margin-top:6px;">+ הוספת שורה ידנית</button>
       </div>
@@ -181,7 +181,7 @@
         <div class="field full">
           <label>סוג חישוב *</label>
           <select name="calc_type" id="calcTypeSelect" required></select>
-          <div id="calcFormulaHint" style="font-size:11.5px;color:var(--steel);margin-top:4px;"></div>
+          <div id="calcFormulaHint" style="font-size:12px;color:var(--steel);margin-top:4px;"></div>
         </div>
         <div class="field" data-dim="multiplier"><label id="lblMultiplier">מכפיל</label><input type="number" step="0.01" name="multiplier" value="1"></div>
         <div class="field" data-dim="length"><label id="lblLength">אורך</label><input type="number" step="0.01" name="length"></div>
@@ -582,7 +582,7 @@
     const body = document.getElementById('itemsBody');
     if (!itemsCache.length) {
       body.innerHTML = `<tr class="empty-row"><td colspan="10">אין שורות עדיין</td></tr>`;
-      document.getElementById('itemsGrandTotal').innerHTML = '<span style="color:var(--steel-light);">—</span>';
+      document.getElementById('itemsGrandTotal').innerHTML = '<span style="color:var(--steel);">—</span>';
       return;
     }
     // Totals are kept PER UNIT: adding מ"ק to מ"ר to יח' would be meaningless.
@@ -605,7 +605,7 @@
         ${dimCell('width')}
         ${dimCell('height')}
         <td class="num-cell">${waste ? fmtNum(waste) + '%' : '—'}</td>
-        <td class="num-cell" style="font-weight:700;">${fmtNum(it.total)} <span style="font-size:11px;font-weight:600;color:var(--steel);">${esc(t.unit)}</span></td>
+        <td class="num-cell" style="font-weight:600;">${fmtNum(it.total)} <span style="font-size:12px;font-weight:500;color:var(--steel);">${esc(t.unit)}</span></td>
         <td class="row-actions"><div class="row-actions-inner">
           ${canChangeRecord(currentSheet, window.sgpWho) ? `<button class="icon-btn" data-edit-item="${it.id}" title="עריכה" aria-label="עריכה">${uiIcon('pencil')}</button>
           <button class="icon-btn danger" data-del-item="${it.id}" title="מחיקה" aria-label="מחיקה">${uiIcon('trash')}</button>` : ''}

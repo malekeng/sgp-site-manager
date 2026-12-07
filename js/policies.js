@@ -103,7 +103,7 @@ async function tadokEnsureAccepted(userId, organizationId, signOutTo = 'index.ht
     wrap.innerHTML = `
       <div class="modal policy-gate" role="dialog" aria-modal="true" aria-labelledby="policyGateTitle">
         <h3 id="policyGateTitle">לפני שממשיכים</h3>
-        <p style="font-size:13.5px;line-height:1.7;margin-bottom:12px;">
+        <p style="font-size:14px;line-height:1.7;margin-bottom:12px;">
           השימוש ב-TADOK כפוף ל<a href="terms.html" target="_blank" rel="noopener">תנאי השימוש</a>,
           ל<a href="privacy.html" target="_blank" rel="noopener">מדיניות הפרטיות</a>
           ול<a href="dpa.html" target="_blank" rel="noopener">נספח עיבוד המידע</a>.
