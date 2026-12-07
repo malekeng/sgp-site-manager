@@ -56,3 +56,28 @@ function sgpWithSiteColumn(columns, rows, siteIds, siteNameOf) {
     rows: rows.map(r => ({ ...r, _site_name: siteNameOf(r.site_id) })),
   };
 }
+
+// ===== The home page's numbers on glass (2026-12-07) =====
+const HERO_TILES = [
+  { key: 'attention', label: 'דורש תשומת לב', href: '#attentionList' },
+  { key: 'tasks', label: 'משימות פתוחות', href: 'tasks.html' },
+  { key: 'concrete', label: 'יציקות בטון', href: 'concrete.html' },
+  { key: 'rebar', label: 'משלוחי ברזל', href: 'rebar.html' },
+];
+
+// A number that could not be loaded is "—", never 0. `failed` = how many checks behind it did not load:
+// what was found is then "at least this many".
+function heroTileText(count, failed) {
+  if (count == null || (failed && !count)) return '—';
+  return failed ? count + '+' : String(count);
+}
+
+function heroTilesHtml() {
+  return HERO_TILES.map(t =>
+    `<a class="hero-tile" href="${t.href}" data-hero="${t.key}"><b dir="ltr">…</b><span>${t.label}</span></a>`).join('');
+}
+
+function setHeroTile(key, count, failed) {
+  const value = document.querySelector(`[data-hero="${key}"] b`);
+  if (value) value.textContent = heroTileText(count, failed);
+}

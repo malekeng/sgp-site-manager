@@ -145,3 +145,47 @@
   #formMsg { grid-column: 2; }
   #profileForm { grid-column: 2; }
 }
+
+/* ===== Numbers on the site photo (2026-12-07, idea F) =====
+   Glass tiles on the home header (js/page-helpers.js heroTilesHtml). Screen only. */
+.hero-tiles { display: none; }
+
+@media screen {
+  .hero-tiles { display: grid; position: relative; z-index: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0 12px 12px; }
+  .hero-tile {
+    display: block; min-height: 76px; padding: 10px 18px; border: 1px solid rgba(255, 255, 255, 0.85); border-radius: 22px;
+    background: rgba(255, 255, 255, 0.94); color: #0E1A20; text-decoration: none;
+    box-shadow: 0 10px 30px rgba(14, 26, 32, 0.24), inset 0 1px 0 #fff;
+  }
+  .hero-tile b { display: block; width: fit-content; font-size: 28px; line-height: 1.15; }
+  .hero-tile span { display: block; font-size: 13px; font-weight: 700; line-height: 1.3; }
+  .dashboard-side .card { scroll-margin-top: 12px; }
+  /* with a photo the title moves to its top, and the tiles take its foot */
+  .site-hero.has-cover .site-hero-content { align-items: flex-start; min-height: 170px; padding: 18px 20px; }
+  .site-hero.has-cover .site-hero-overlay { background: linear-gradient(180deg, rgba(8, 16, 20, 0.62) 0%, rgba(8, 16, 20, 0.12) 50%, rgba(8, 16, 20, 0.28) 100%); }
+  /* with no photo: a calm colour, so the glass has something behind it */
+  .site-hero:not(.has-cover) { background: radial-gradient(120% 160% at 90% 0%, #1F7A55 0%, #16414A 46%, #0E1A20 100%); }
+  .site-hero:not(.has-cover) .site-hero-overlay { display: none; }
+
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .hero-tile {
+      background: rgba(255, 255, 255, 0.68);
+      -webkit-backdrop-filter: blur(16px) saturate(180%);
+      backdrop-filter: blur(16px) saturate(180%);
+    }
+  }
+}
+
+@media screen and (max-width: 700px) {
+  .hero-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0 8px 8px; }
+  .hero-tile { padding: 8px 10px; }
+  .hero-tile b { font-size: 24px; }
+  .hero-tile span { font-size: 12px; }
+  .hero-tile[data-hero="rebar"] { display: none; }
+  .site-hero.has-cover .site-hero-content { min-height: 140px; padding: 14px; }
+  .site-hero.has-cover .site-hero-title { font-size: 20px; }   /* one row with the photo button */
+}
+
+@media screen and (prefers-reduced-transparency: reduce) {
+  .hero-tile { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

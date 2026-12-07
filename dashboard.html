@@ -79,6 +79,7 @@
       <div class="site-hero-title" id="siteHeroTitle"></div>
       <div class="site-hero-actions" id="siteHeroActions"></div>
     </div>
+    <div class="hero-tiles" id="heroTiles"></div>
   </div>
 
   <div class="welcome-block" id="welcomeBlock">
@@ -336,6 +337,15 @@ function greetingByHour() {
 
   // Site hero
   document.getElementById('siteHeroTitle').textContent = site?.name || 'אתר';
+  document.getElementById('heroTiles').innerHTML = heroTilesHtml();
+  document.getElementById('heroTiles').addEventListener('click', e => {
+    if (!e.target.closest('[data-hero="attention"]')) return;
+    e.preventDefault();
+    const list = document.getElementById('attentionList');
+    list.classList.add('open');   // on a phone: the whole list, not the first three
+    list.querySelector('.att-more')?.remove();
+    list.closest('.card').scrollIntoView({ behavior: 'smooth' });
+  });
   const heroBg = document.getElementById('siteHeroBg');
   const heroActions = document.getElementById('siteHeroActions');
 
@@ -445,6 +455,7 @@ function greetingByHour() {
     ]);
     if (ex.count) tileState.attention['exceptions.html'] = (tileState.attention['exceptions.html'] || 0) + ex.count;
     if (tk.count) tileState.attention['tasks.html'] = (tileState.attention['tasks.html'] || 0) + tk.count;
+    setHeroTile('tasks', tk.error ? null : tk.count);
     renderTileBadges();
   }
   renderHomeTiles();
@@ -582,6 +593,7 @@ function greetingByHour() {
 
     items.forEach(it => { const k = it.tile || it.href; tileState.attention[k] = (tileState.attention[k] || 0) + 1; });
     renderTileBadges();
+    setHeroTile('attention', items.length, failed.length);
 
     const host = document.getElementById('attentionList');
     const warn = failed.length
@@ -671,6 +683,10 @@ function greetingByHour() {
     const host = document.getElementById('statsRow');
     host.innerHTML = tables.map((t, i) =>
       statCardHtml({ ico: t.ico, label: t.label, value: results[i].count ?? 0 })).join('');
+    tables.forEach((t, i) => {
+      const key = { concrete_pours: 'concrete', rebar_deliveries: 'rebar' }[t.key];
+      if (key) setHeroTile(key, results[i].error ? null : results[i].count);
+    });
   }
 
   function isImageFile(name) {
@@ -771,6 +787,7 @@ function greetingByHour() {
     }
   });
 
+  quickAddArrive();   // both add buttons work by now
   await Promise.all([loadAttention(), loadRecent(), loadStats(), loadProgressGallery(), loadTileCounts()]);
 })();
 </script>

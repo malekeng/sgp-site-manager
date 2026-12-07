@@ -855,6 +855,76 @@ function setupFloatHead() {
   soon();
 }
 
+// ===== The quick "+" (2026-12-07) =====
+// One round button on every page: the everyday records, two taps away. It holds no form of its own: it goes
+// to the page and presses that page's own add button, so every rule of the page still applies.
+const QUICK_ADD = [
+  { key: 'concrete', label: 'תעודת בטון', ico: 'concrete', page: 'concrete.html', button: 'addBtn' },
+  { key: 'rebar', label: 'תעודת ברזל', ico: 'rebar', page: 'rebar.html', button: 'addBtn' },
+  { key: 'task', label: 'משימה', ico: 'tasks', page: 'tasks.html', button: 'addTaskBtn' },
+  { key: 'photo', label: 'תמונת ביצוע', ico: 'gallery', page: 'dashboard.html', button: 'addProgressPhotoBtn' },
+  { key: 'notice', label: 'הודעה', ico: 'pin', page: 'dashboard.html', button: 'addNoticeBtn' },
+  { key: 'exception', label: 'חריג', ico: 'exceptions', page: 'exceptions.html', button: 'addBtn' },
+];
+
+// who records site work: not support mode (read only), not a contractor, and not on the operator console
+function quickAddAllowed(role, activePage) {
+  return ['owner', 'admin', 'site_user'].includes(role) && activePage !== 'platform-admin.html';
+}
+
+// "?quick=task" on tasks.html: which button to press, and the address without it
+function quickAddArrival(search, page) {
+  const params = new URLSearchParams(search);
+  const action = QUICK_ADD.find(a => a.key === params.get('quick') && a.page === page);
+  if (!action) return null;
+  params.delete('quick');
+  const rest = params.toString();
+  return { button: action.button, search: rest ? '?' + rest : '' };
+}
+
+const quickAddPage = () => location.pathname.split('/').pop();
+let quickAddReady = false;
+
+// called by a target page once its add buttons work
+function quickAddArrive() {
+  quickAddReady = true;
+  const arrival = quickAddArrival(location.search, quickAddPage());
+  if (!arrival) return;
+  history.replaceState(null, '', location.pathname + arrival.search + location.hash);   // a reload does not reopen it
+  document.getElementById(arrival.button)?.click();
+}
+
+function setupQuickAdd(role, activePage) {
+  if (!quickAddAllowed(role, activePage) || document.getElementById('quickAdd')) return;
+  const box = document.createElement('div');
+  box.id = 'quickAdd';
+  box.className = 'quick-add';
+  box.innerHTML = `
+    <div class="quick-veil"></div>
+    <div class="quick-sheet" id="quickSheet" role="group" aria-label="הוספה מהירה">${QUICK_ADD.map(a =>
+      `<button type="button" class="quick-act" data-quick="${a.key}">${ico3d(a.ico, 36)}<span>${a.label}</span></button>`).join('')}</div>
+    <button type="button" class="quick-fab" aria-label="הוספה מהירה" aria-expanded="false" aria-controls="quickSheet"><span aria-hidden="true">+</span></button>`;
+  document.body.appendChild(box);
+  document.body.classList.add('has-quick-add');
+
+  const fab = box.querySelector('.quick-fab');
+  const open = yes => { box.classList.toggle('open', yes); fab.setAttribute('aria-expanded', String(yes)); };
+  fab.addEventListener('click', () => open(!box.classList.contains('open')));
+  box.querySelector('.quick-veil').addEventListener('click', () => open(false));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && box.classList.contains('open')) { open(false); fab.focus(); }
+  });
+  box.querySelector('.quick-sheet').addEventListener('click', e => {
+    const chosen = e.target.closest('[data-quick]');
+    if (!chosen) return;
+    const action = QUICK_ADD.find(a => a.key === chosen.dataset.quick);
+    open(false);
+    // already on that page: its window opens here; otherwise go there and it opens on arrival
+    if (quickAddReady && quickAddPage() === action.page) document.getElementById(action.button)?.click();
+    else location.href = `${action.page}?quick=${action.key}`;
+  });
+}
+
 async function requireAuth(activePage) {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) {
@@ -930,6 +1000,7 @@ async function requireAuth(activePage) {
 
   await renderHeader(activePage, profile, site, org);
   setupFloatHead();
+  setupQuickAdd(profile.role, activePage);
 
   return { user: session.user, profile, site, org };
 }
