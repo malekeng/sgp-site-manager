@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>בקשות עובדים | TADOK</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="application-name" content="TADOK">
+<meta name="apple-mobile-web-app-title" content="TADOK">
+<meta name="theme-color" content="#0E1A20">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/employee.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+</head>
+<body>
+
+<header class="app-header" id="app-header"></header>
+
+<main class="page emp-page">
+  <h1 class="page-title">בקשות עובדים</h1>
+  <div class="emp-tabs" id="empTabs" role="tablist">
+    <button type="button" data-tab="todo" class="active">ממתין לטיפולך</button>
+    <button type="button" data-tab="conditions">תנאים פתוחים</button>
+    <button type="button" data-tab="all">הכל</button>
+  </div>
+  <div id="empList"><div class="loading-overlay"><div class="spinner"></div></div></div>
+</main>
+
+<div class="modal-backdrop" id="decideBackdrop">
+  <div class="modal">
+    <h3 id="decideTitle">החלטה</h3>
+    <div class="msg" id="decideMsg" role="status" aria-live="polite"></div>
+    <form id="decideForm" novalidate>
+      <div class="form-grid">
+        <div class="field full">
+          <label for="decideKind">ההחלטה</label>
+          <select id="decideKind" name="kind">
+            <option value="approved">אישור</option>
+            <option value="conditional">אישור בתנאי</option>
+            <option value="rejected">דחייה</option>
+          </select>
+        </div>
+        <div class="field full" data-when="conditional">
+          <label for="decideCondition">התנאי</label>
+          <textarea id="decideCondition" name="condition" rows="3" maxlength="500" placeholder="לדוגמה: שבוע לפני יש להגיש פרטים של מנהל עבודה מחליף לאישור"></textarea>
+        </div>
+        <div class="field" data-when="conditional">
+          <label for="decideDue">להגיש עד</label>
+          <input type="date" id="decideDue" name="due">
+        </div>
+        <div class="field full">
+          <label for="decideNote" id="decideNoteLabel">הערה (לא חובה)</label>
+          <textarea id="decideNote" name="note" rows="2" maxlength="500"></textarea>
+        </div>
+        <div class="field full">
+          <label>חתימה</label>
+          <canvas class="emp-sign" id="decideSign" aria-label="תיבת חתימה"></canvas>
+          <button type="button" class="emp-link" id="decideClear">ניקוי החתימה</button>
+          <div class="field-hint" id="stampHint">חותמת החברה תתווסף לאישור אוטומטית.</div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="submit" class="btn btn-primary">חתימה ושמירה</button>
+        <button type="button" class="btn btn-ghost" id="decideCancel">סגירה</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="noteBackdrop">
+  <div class="modal">
+    <h3 id="noteTitle">הערה</h3>
+    <div class="msg" id="noteMsg" role="status" aria-live="polite"></div>
+    <form id="noteForm" novalidate>
+      <div class="field full">
+        <label for="noteText">מה צריך לתקן?</label>
+        <textarea id="noteText" rows="3" maxlength="500"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="submit" class="btn btn-primary">החזרה לעובד/ת</button>
+        <button type="button" class="btn btn-ghost" id="noteCancel">סגירה</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="js/supabase-client.js"></script>
+<script src="js/policies.js"></script>
+<script src="js/app.js"></script>
+<script src="js/pdf-report.js"></script>
+<script src="js/signature-pad.js"></script>
+<script src="js/employee-core.js"></script>
+<script src="js/employee-letter.js"></script>
+<script src="js/employee-io.js"></script>
+<script src="js/employee-requests.js"></script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+/* תיק עובד (2026-12-07): my-file.html, employee-requests.html and the עובדים section of users.html */
+.emp-top { display: flex; justify-content: space-between; align-items: center; background: var(--navy);
+  padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top)); }
+.emp-top[hidden] { display: none; }
+.emp-top img { height: 32px; display: block; }
+.emp-top button { color: #fff; background: rgba(255, 255, 255, 0.12); border: none; border-radius: 10px; padding: 8px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+body.emp-solo .page { margin: 0 auto !important; max-width: 720px; width: 100%; box-sizing: border-box; padding: 20px 16px 48px; }
+/* a worker has no menu: hide the empty sidebar (its shadow would show) and the room kept for the menu button */
+body.emp-solo .app-header { display: none; }
+body.emp-solo .page-title { padding-right: 0; }
+.emp-page { max-width: 900px; }
+/* on a phone the main button of a form has its own line, so three buttons are not squeezed */
+@media (max-width: 560px) {
+  .emp-page ~ .modal-backdrop .modal-actions { flex-wrap: wrap; }
+  .emp-page ~ .modal-backdrop .modal-actions .btn { flex: 1 1 40%; justify-content: center; text-align: center; }
+  .emp-page ~ .modal-backdrop .modal-actions .btn-primary { flex-basis: 100%; }
+}
+.emp-who { color: var(--steel); font-size: 14px; margin-bottom: 14px; line-height: 1.7; }
+.emp-banner { border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; background: rgba(255, 169, 64, 0.16); font-size: 13.5px; font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; }
+.emp-banner.late { background: rgba(255, 71, 87, 0.12); color: #B3261E; }
+.emp-banner.note { background: rgba(61, 158, 255, 0.12); font-weight: 500; }
+.emp-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 14px 0 18px; }
+.emp-actions [hidden] { display: none; }
+.emp-card { background: var(--sheet); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; min-width: 0; overflow-wrap: anywhere; }
+.emp-card-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+.emp-card h3 { margin: 0; font-size: 16px; }
+.emp-sub { color: var(--steel); font-size: 13px; }
+.emp-chip { display: inline-block; border-radius: 999px; padding: 3px 12px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.emp-chip.wait { background: rgba(255, 169, 64, 0.2); color: #8A5300; }
+.emp-chip.ok { background: var(--green-soft); color: #0E7A36; }
+.emp-chip.cond { background: rgba(124, 77, 255, 0.14); color: #5A2FD0; }
+.emp-chip.bad { background: rgba(255, 71, 87, 0.12); color: #B3261E; }
+.emp-chip.off { background: rgba(14, 26, 32, 0.08); color: var(--steel); }
+.emp-lines { margin-top: 8px; font-size: 13.5px; line-height: 1.8; }
+.emp-letter { white-space: pre-wrap; font-size: 13.5px; line-height: 1.7; background: var(--bg); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+.emp-cond { border: 1px dashed var(--steel-light); border-radius: 12px; padding: 10px 12px; margin-top: 10px; font-size: 13.5px; line-height: 1.7; }
+.emp-cond.late { border-color: var(--danger); }
+.emp-cond textarea, .emp-cond input[type="text"] { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font: inherit; margin-top: 6px; }
+.emp-cond input[type="file"] { max-width: 100%; margin-top: 6px; font-size: 12.5px; }
+.emp-card-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.emp-card-actions:empty { display: none; }
+.emp-link { background: none; border: none; padding: 2px 0; color: #1E6FD9; text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; text-align: right; overflow-wrap: anywhere; }
+.emp-sign { width: 100%; height: 150px; border: 1px dashed var(--steel-light); border-radius: 12px; background: #fff; display: block; }
+.emp-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 14px; }
+.emp-tabs button { border: 1px solid var(--border); background: var(--sheet); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.emp-tabs button.active { background: var(--navy); border-color: var(--navy); color: #fff; }
+.emp-empty { color: var(--steel); text-align: center; padding: 36px 12px; font-size: 14px; }
+.emp-people { display: grid; gap: 8px; }
+.emp-person { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.emp-person > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.emp-person-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.emp-person.off { opacity: 0.65; }

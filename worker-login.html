@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>כניסת עובדים | TADOK</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="application-name" content="TADOK">
+<meta name="apple-mobile-web-app-title" content="TADOK">
+<meta name="theme-color" content="#0E1A20">
+<link rel="stylesheet" href="css/styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+.password-wrap { position: relative; }
+.password-wrap input { padding-left: 62px; }
+.password-toggle { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; font: inherit; font-size: 12.5px; color: var(--steel); cursor: pointer; }
+.btn:disabled { opacity: 0.6; pointer-events: none; }
+form[hidden] { display: none; }
+</style>
+</head>
+<body>
+
+<div class="auth-split">
+  <div class="auth-visual">
+    <div class="auth-visual-top"><img src="brand/tadok-logo-transparent.png" alt="TADOK"></div>
+    <div class="auth-visual-body">
+      <h2>התיק האישי שלך,<br>בטלפון.</h2>
+      <p>בקשות חופשה ואישורים למעסיק, במקום אחד. נכנסים עם מספר הטלפון והסיסמה שקיבלתם.</p>
+    </div>
+    <div class="auth-visual-foot"><span class="dot"></span>ניהול אתרי בנייה</div>
+  </div>
+  <div class="auth-form-panel" style="padding-bottom:max(20px, env(safe-area-inset-bottom));">
+  <div class="auth-card">
+    <div class="auth-brand"><img src="brand/tadok-logo-transparent.png" alt="TADOK"></div>
+    <div class="tagline" id="tagline">כניסת עובדים</div>
+
+    <div id="msg" class="msg" aria-live="polite" role="status"></div>
+
+    <form id="loginForm">
+      <div class="field" id="orgSlugField">
+        <label for="orgSlugInput">קוד חברה</label>
+        <input id="orgSlugInput" type="text" autocomplete="organization" placeholder="לדוגמה: sgp">
+      </div>
+      <div class="field">
+        <label for="phoneInput">מספר טלפון</label>
+        <input id="phoneInput" type="tel" name="phone" required autocomplete="username" placeholder="050-1234567">
+      </div>
+      <div class="field">
+        <label for="passwordInput">סיסמה</label>
+        <div class="password-wrap">
+          <input id="passwordInput" type="password" name="password" required autocomplete="current-password">
+          <button type="button" class="password-toggle" data-show="passwordInput">הצג</button>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" id="loginBtn">כניסה</button>
+    </form>
+
+    <form id="newPasswordForm" hidden>
+      <p style="font-size:13.5px;line-height:1.7;margin-bottom:12px;">קיבלתם סיסמה זמנית. קבעו עכשיו סיסמה משלכם — רק אתם תדעו אותה.</p>
+      <div class="field">
+        <label for="newPassword">סיסמה חדשה (6 תווים לפחות)</label>
+        <div class="password-wrap">
+          <input id="newPassword" type="password" minlength="6" required autocomplete="new-password">
+          <button type="button" class="password-toggle" data-show="newPassword">הצג</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="confirmPassword">הסיסמה שוב</label>
+        <input id="confirmPassword" type="password" minlength="6" required autocomplete="new-password">
+      </div>
+      <button type="submit" class="btn btn-primary" id="saveBtn">שמירה והמשך</button>
+    </form>
+
+    <a href="index.html" style="display:block;text-align:center;margin-top:14px;font-size:13px;color:var(--steel);">חזרה למסך הכניסה הראשי</a>
+    <div class="auth-legal" data-legal-links><a href="privacy.html">מדיניות פרטיות</a><span aria-hidden="true">·</span><a href="terms.html">תנאי שימוש</a></div>
+  </div>
+  </div>
+</div>
+
+<script src="js/supabase-client.js"></script>
+<script src="js/policies.js"></script>
+<script src="js/employee-core.js"></script>
+<script>
+const msgEl = document.getElementById('msg');
+const $ = id => document.getElementById(id);
+function hideMsg() { msgEl.className = 'msg'; }
+function showErr(text) { msgEl.textContent = text; msgEl.className = 'msg show error'; }
+
+document.querySelectorAll('[data-show]').forEach(btn => btn.addEventListener('click', () => {
+  const input = $(btn.dataset.show);
+  input.type = input.type === 'password' ? 'text' : 'password';
+  btn.textContent = input.type === 'password' ? 'הצג' : 'הסתר';
+}));
+
+// A worker's account belongs to one company, so the login address carries the company code. The code comes
+// from ?org= in the link the company sends, and is remembered on this device once it signed in.
+const ORG_SLUG_KEY = 'tadok_worker_org_slug';
+const remembered = () => { try { return (localStorage.getItem(ORG_SLUG_KEY) || '').trim().toLowerCase(); } catch (_) { return ''; } };
+const fromLink = () => (new URLSearchParams(location.search).get('org') || '').trim().toLowerCase();
+function currentOrgSlug() {
+  const typed = !$('orgSlugField').hidden ? $('orgSlugInput').value.trim().toLowerCase() : '';
+  return typed || fromLink() || remembered();
+}
+if (fromLink() || remembered()) $('orgSlugField').hidden = true;
+
+function askForOwnPassword() {
+  hideMsg();
+  $('loginForm').hidden = true;
+  $('newPasswordForm').hidden = false;
+  $('tagline').textContent = 'קביעת סיסמה';
+}
+
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  hideMsg();
+  const slug = currentOrgSlug();
+  if (!slug) return showErr('חסר קוד חברה — השתמשו בקישור שקיבלתם מהחברה');
+  $('loginBtn').disabled = true;
+  const { data, error } = await sb.auth.signInWithPassword({
+    email: empWorkerEmail(empDigits($('phoneInput').value), slug), password: $('passwordInput').value,
+  });
+  $('loginBtn').disabled = false;
+  if (error) {
+    showErr('מספר טלפון או סיסמה שגויים');
+    // the company code may be the wrong part: show it, filled with the one that was used, to correct
+    $('orgSlugInput').value = slug;
+    $('orgSlugField').hidden = false;
+    return;
+  }
+  try { localStorage.setItem(ORG_SLUG_KEY, slug); } catch (_) {}
+  if (mustChangePassword(data.user)) return askForOwnPassword();
+  location.href = 'my-file.html';
+});
+
+$('newPasswordForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  hideMsg();
+  const pass = $('newPassword').value;
+  if (pass.length < 6) return showErr('הסיסמה צריכה להכיל לפחות 6 תווים');
+  if (pass !== $('confirmPassword').value) return showErr('שתי הסיסמאות לא זהות');
+  $('saveBtn').disabled = true;
+  const { error } = await sb.auth.updateUser({ password: pass, data: { must_change_password: false } });
+  $('saveBtn').disabled = false;
+  if (error) return showErr(/different|same/i.test(error.message) ? 'בחרו סיסמה שונה מהזמנית' : 'שמירת הסיסמה נכשלה: ' + error.message);
+  location.href = 'my-file.html';
+});
+
+(async function () {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session || !empIsWorkerUser(session.user)) return;   // another account stays signed in, untouched
+  if (mustChangePassword(session.user)) return askForOwnPassword();
+  location.href = 'my-file.html';
+})();
+</script>
+</body>
+</html>

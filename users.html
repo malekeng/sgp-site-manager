@@ -21,6 +21,7 @@
 <meta property="og:locale" content="he_IL">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/employee.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 /* minmax(0, …): a plain fr column can't shrink below the table's 640px min-width, so it would widen the page */
@@ -80,7 +81,44 @@
 
   </div>
   </div>
+
+  <div class="card" id="employeesCard">
+    <div class="card-header">
+      <h2>עובדים — תיק עובד</h2>
+      <button class="btn btn-primary" id="addEmployeeBtn">+ עובד/ת חדש/ה</button>
+      <button class="btn btn-outline" id="openMemberFileBtn">פתיחת תיק למשתמש קיים</button>
+    </div>
+    <p class="emp-who">לכל עובד/ת תיק פרטי: בקשות חופשה ואישורים. העובדים לא רואים שום נתון אחר של החברה.<br>
+      קישור הכניסה לעובדים: <bdi dir="ltr" id="workerLink" style="user-select:all;overflow-wrap:anywhere;"></bdi>
+      <button type="button" class="emp-link" id="workerLinkCopy">העתקה</button></p>
+    <div class="emp-people" id="employeesList"><div class="loading-overlay"><div class="spinner"></div></div></div>
+  </div>
 </main>
+
+<div class="modal-backdrop" id="employeeBackdrop">
+  <div class="modal">
+    <h3 id="employeeTitle">עובד/ת</h3>
+    <div class="msg" id="employeeMsg" role="status" aria-live="polite"></div>
+    <form id="employeeForm" novalidate>
+      <div class="form-grid">
+        <div class="field full" data-mode="member"><label for="empUser">משתמש *</label><select id="empUser" name="user_id"></select></div>
+        <div class="field full" data-mode="create edit"><label for="empName">שם מלא *</label><input type="text" id="empName" name="full_name" maxlength="120"></div>
+        <div class="field" data-mode="create"><label for="empPhone">טלפון *</label><input type="tel" id="empPhone" name="phone" placeholder="050-1234567"></div>
+        <div class="field"><label for="empJob">תפקיד</label><select id="empJob" name="job_title"></select></div>
+        <div class="field"><label for="empSite">אתר</label><select id="empSite" name="site_id"></select></div>
+        <div class="field full">
+          <label for="empApprover">מנהל/ת הפרויקט שמאשר/ת</label>
+          <select id="empApprover" name="approver_id"></select>
+          <div class="field-hint">הבקשה עוברת קודם אליו/ה ואחר כך להנהלה.</div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="submit" class="btn btn-primary">שמירה</button>
+        <button type="button" class="btn btn-outline" id="employeeCancel">ביטול</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <!-- Invite modal -->
 <div class="modal-backdrop" id="inviteModalBackdrop">
@@ -226,6 +264,9 @@
 <script src="js/app.js"></script>
 <script src="js/temp-password.js"></script>
 <script src="js/member-edit.js"></script>
+<script src="js/employee-core.js"></script>
+<script src="js/employee-io.js"></script>
+<script src="js/employees-admin.js"></script>
 <script>
 (async function () {
   const auth = await requireAuth('users.html');
@@ -724,6 +765,15 @@
 
   await loadSites();
   await loadUsers();
+  empAdminStart({
+    org,
+    showSecret(who, password, note) {
+      document.getElementById('tempPassFor').textContent = who;
+      document.getElementById('tempPassValue').textContent = password;
+      document.getElementById('tempPassNote').textContent = note;
+      document.getElementById('tempPassBackdrop').classList.add('open');
+    },
+  });
   await loadRequests();
 })();
 </script>

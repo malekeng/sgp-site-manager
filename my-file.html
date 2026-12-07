@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>התיק שלי | TADOK</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="application-name" content="TADOK">
+<meta name="apple-mobile-web-app-title" content="TADOK">
+<meta name="theme-color" content="#0E1A20">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/employee.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+</head>
+<body>
+
+<header class="app-header" id="app-header"></header>
+
+<div class="emp-top" id="empTop" hidden>
+  <img src="brand/tadok-logo-transparent.png" alt="TADOK">
+  <button type="button" id="empLogout">יציאה</button>
+</div>
+
+<main class="page emp-page">
+  <h1 class="page-title">התיק שלי</h1>
+  <div class="emp-who" id="empWho"></div>
+  <div id="empReminders"></div>
+  <div id="empNotices"></div>
+  <div class="emp-actions" id="empActions" hidden>
+    <button type="button" class="btn btn-primary" id="newVacationBtn">+ בקשת חופשה</button>
+    <button type="button" class="btn btn-outline" id="newSickBtn" hidden>+ אישור מחלה</button>
+    <span class="emp-sub" id="sickSoon" hidden>העלאת אישור מחלה תיפתח בקרוב</span>
+  </div>
+  <div id="empList"><div class="loading-overlay"><div class="spinner"></div></div></div>
+  <div class="auth-legal" style="margin-top:24px;"><a href="privacy.html">מדיניות פרטיות</a> <span aria-hidden="true">·</span> <a href="terms.html">תנאי שימוש</a></div>
+</main>
+
+<div class="modal-backdrop" id="vacationBackdrop">
+  <div class="modal">
+    <h3>בקשה לאישור חופשה</h3>
+    <div class="msg" id="vacMsg" role="status" aria-live="polite"></div>
+    <form id="vacForm" novalidate>
+      <div class="form-grid">
+        <div class="field"><label for="vacStart">מתאריך</label><input type="date" id="vacStart" name="start" required></div>
+        <div class="field"><label for="vacEnd">עד תאריך</label><input type="date" id="vacEnd" name="end" required></div>
+        <div class="field full">
+          <label for="vacBody">נוסח הבקשה</label>
+          <textarea id="vacBody" name="body" rows="8" maxlength="4000" required placeholder="בחרו תאריכים והנוסח יתמלא"></textarea>
+          <button type="button" class="emp-link" id="vacResetText">החזרת הנוסח המקורי</button>
+        </div>
+        <div class="field full">
+          <label>חתימה</label>
+          <canvas class="emp-sign" id="vacSign" aria-label="תיבת חתימה"></canvas>
+          <button type="button" class="emp-link" id="vacClear">ניקוי החתימה</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="submit" class="btn btn-primary">חתימה ושליחה לאישור</button>
+        <button type="button" class="btn btn-outline" id="vacDraft">שמירת טיוטה</button>
+        <button type="button" class="btn btn-ghost" id="vacCancel">סגירה</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="sickBackdrop">
+  <div class="modal">
+    <h3>אישור מחלה</h3>
+    <div class="msg" id="sickMsg" role="status" aria-live="polite"></div>
+    <form id="sickForm">
+      <div class="form-grid">
+        <div class="field"><label for="sickStart">מתאריך</label><input type="date" id="sickStart" name="start" required></div>
+        <div class="field"><label for="sickEnd">עד תאריך</label><input type="date" id="sickEnd" name="end" required></div>
+        <div class="field full">
+          <label for="sickFile">צילום או PDF של האישור (עד 10MB)</label>
+          <input type="file" id="sickFile" name="file" accept="image/*,application/pdf">
+          <div class="field-hint">את הקובץ רואים רק את/ה, בעל/ת החברה והמנהלים.</div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="submit" class="btn btn-primary">שליחה</button>
+        <button type="button" class="btn btn-ghost" id="sickCancel">סגירה</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="js/supabase-client.js"></script>
+<script src="js/policies.js"></script>
+<script src="js/app.js"></script>
+<script src="js/pdf-report.js"></script>
+<script src="js/signature-pad.js"></script>
+<script src="js/employee-core.js"></script>
+<script src="js/employee-letter.js"></script>
+<script src="js/employee-io.js"></script>
+<script src="js/my-file.js"></script>
+</body>
+</html>

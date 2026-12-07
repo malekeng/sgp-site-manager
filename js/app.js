@@ -384,6 +384,22 @@ async function renderHeader(activePage, profile, site, org) {
   }
   refreshSupportCounts(profile?.id);
   refreshInboxCount(org);
+  // "בקשות עובדים" and "התיק שלי" join the menu only for whom they concern (the database says: emp_nav)
+  employeeNavItems(org).then(found => {
+    const profileLink = document.querySelector('#mainNav a[href="profile.html"]');
+    if (!profileLink) return;
+    found.forEach(item => profileLink.insertAdjacentHTML('beforebegin', navLinkHtml(item)));
+    const waiting = found.reduce((n, item) => n + (item.waiting || 0), 0);
+    if (!waiting) return;
+    const badge = document.querySelector('[data-nav-count="employee-requests.html"]');
+    if (badge) { badge.textContent = waiting > 99 ? '99+' : String(waiting); badge.hidden = false; }
+    const menuBtn = document.getElementById('tabMenuBtn');
+    if (!menuBtn) return;
+    menuBtn.dataset.empWaiting = String(waiting);
+    let dot = menuBtn.querySelector('.tab-dot');
+    if (!dot) { dot = document.createElement('span'); dot.className = 'tab-dot'; menuBtn.appendChild(dot); }
+    dot.hidden = false;
+  });
   if (typeof tadokShowAnnouncements === 'function') tadokShowAnnouncements();
   if (org?.__support) showSupportBar(org.__support);
   else if (sessionStorage.getItem('tadok_support_ended')) {
@@ -452,6 +468,19 @@ async function refreshInboxCount(org) {
   } catch (_) { /* a convenience; never break the page */ }
 }
 
+// תיק עובד (2026-12-07): the menu links of this person. Nothing in support mode (the database shows no file there).
+async function employeeNavItems(org) {
+  if (!org?.id || org.__support) return [];
+  try {
+    const { data, error } = await sb.rpc('emp_nav', { p_org: org.id });
+    if (error || !data) return [];
+    return [
+      ...(data.requests ? [{ href: 'employee-requests.html', label: 'בקשות עובדים', icon: '🗂️', ico: 'facility-file', count: true, waiting: data.waiting || 0 }] : []),
+      ...(data.my_file ? [{ href: 'my-file.html', label: 'התיק שלי', icon: '📁', ico: 'documents' }] : []),
+    ];
+  } catch (_) { return []; }   // a convenience; never break the page
+}
+
 // Red counts: replies waiting for this user, and — for the operator — requests waiting for an answer.
 async function refreshSupportCounts(userId) {
   if (!userId) return;
@@ -472,7 +501,7 @@ async function refreshSupportCounts(userId) {
     if (menuBtn) {
       let dot = menuBtn.querySelector('.tab-dot');
       if (!dot) { dot = document.createElement('span'); dot.className = 'tab-dot'; menuBtn.appendChild(dot); }
-      dot.hidden = !((mine.count || 0) + waiting);
+      dot.hidden = !((mine.count || 0) + waiting + (Number(menuBtn.dataset.empWaiting) || 0));
     }
   } catch (_) { /* counts are a convenience; never break the page */ }
 }

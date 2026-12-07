@@ -70,9 +70,17 @@ function tadokUpcomingNotice(today = new Date(), upcoming = TADOK_POLICY_UPCOMIN
 // Shown once per user, and again whenever the documents change. Resolves true when the user
 // accepted or nothing is needed, false when they chose to sign out. A failed read never locks
 // anyone out (the check repeats on the next page); a failed write is shown and can be retried.
-async function tadokEnsureAccepted(userId, organizationId, signOutTo = 'index.html') {
+// The row an acceptance writes. A worker of תיק עובד has no profile and no company membership: their table
+// (employee_policy_acceptances) has no company column.
+function tadokAcceptanceRow(table, userId, organizationId, required, userAgent) {
+  const row = { user_id: userId, terms_version: required.terms, privacy_version: required.privacy, user_agent: userAgent };
+  if (table === 'policy_acceptances') row.organization_id = organizationId || null;
+  return row;
+}
+
+async function tadokEnsureAccepted(userId, organizationId, signOutTo = 'index.html', table = 'policy_acceptances') {
   const required = tadokRequiredPolicy();
-  const { data, error } = await sb.from('policy_acceptances')
+  const { data, error } = await sb.from(table)
     .select('terms_version, privacy_version')
     .eq('user_id', userId).order('accepted_at', { ascending: false }).limit(1);
   if (error) { console.error('policy acceptance check failed:', error); return true; }
@@ -109,13 +117,8 @@ async function tadokEnsureAccepted(userId, organizationId, signOutTo = 'index.ht
     ok.addEventListener('click', async () => {
       ok.disabled = true;
       msg.className = 'msg';
-      const { error: insErr } = await sb.from('policy_acceptances').insert({
-        user_id: userId,
-        organization_id: organizationId || null,
-        terms_version: required.terms,
-        privacy_version: required.privacy,
-        user_agent: String(navigator.userAgent || '').slice(0, 500),
-      });
+      const { error: insErr } = await sb.from(table).insert(
+        tadokAcceptanceRow(table, userId, organizationId, required, String(navigator.userAgent || '').slice(0, 500)));
       if (insErr) {
         msg.textContent = 'השמירה נכשלה, נסו שוב: ' + insErr.message;
         msg.className = 'msg show error';
