@@ -211,8 +211,12 @@ function sfFitAcross(text, widths, maxH, size, measure, min = 6) {
 
 // the saved signer list against what the form needs now: a slot that is still needed is kept (so is its link)
 function sfSignerChanges(existing, slots) {
-  const have = new Set((existing || []).map(s => s.role_key)), want = new Set((slots || []).map(s => s.role_key));
-  return { add: (slots || []).filter(s => !have.has(s.role_key)), remove: (existing || []).filter(s => !want.has(s.role_key)) };
+  const want = new Map((slots || []).map(s => [s.role_key, s]));
+  // another name in an unsigned place gets a new row, so the link the earlier person has stops working
+  const gone = s => !want.has(s.role_key) || (!s.signed_at && !!s.signer_name && want.get(s.role_key).signer_name !== s.signer_name);
+  const remove = (existing || []).filter(gone);
+  const stays = new Set((existing || []).filter(s => !gone(s)).map(s => s.role_key));
+  return { add: (slots || []).filter(s => !stays.has(s.role_key)), remove };
 }
 
 function sfProgress(signers) {

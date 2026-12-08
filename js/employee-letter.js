@@ -57,10 +57,12 @@ function empLetterCard(c) {
 function empLetterHtml(d) {
   const ink = EMP_LETTER_INK;
   const r = d.request, me = d.me || {};
-  const name = r.employee_name || me.full_name || '';
-  const jobTitle = r.job_title || me.job_title || '';
-  const site = r.site_name || me.site || '';
-  const company = r.company_name || me.company || '';
+  // a sent request is printed exactly as it was signed; today's details of the file fill a draft only
+  const draftOnly = key => (r.submitted_at ? '' : me[key] || '');
+  const name = r.employee_name || draftOnly('full_name');
+  const jobTitle = r.job_title || draftOnly('job_title');
+  const site = r.site_name || draftOnly('site');
+  const company = r.company_name || draftOnly('company');
   const approver = r.submitted_at ? r.approver_name : (r.approver_name || me.approver_name);
   const conditions = (d.conditions || []).filter(c => c.request_id === r.id);
   const pm = (d.decisions || []).find(x => x.stage === 'pm'), boss = (d.decisions || []).find(x => x.stage === 'company');
@@ -75,6 +77,7 @@ function empLetterHtml(d) {
     approved: open(conditions) ? ['אושר בתנאי', 'wait'] : ['אושר', 'ok'],
     rejected: ['נדחה', 'bad'],
     cancelled: ['הבקשה בוטלה', 'bad'],
+    recorded: ['נרשם', 'ok'],
   }[r.status] || ['ממתין לאישור', 'quiet'];
 
   const decided = (dec, stage, canStillDecide) => {

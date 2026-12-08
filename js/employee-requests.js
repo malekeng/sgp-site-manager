@@ -18,7 +18,7 @@
 
   async function load() {
     const [reqs, mine, members] = await Promise.all([
-      sb.from('employee_requests').select('*').eq('organization_id', org.id).not('submitted_at', 'is', null).order('submitted_at', { ascending: false }),
+      sgpFetchAll(() => sb.from('employee_requests').select('*').eq('organization_id', org.id).not('submitted_at', 'is', null).order('submitted_at', { ascending: false })),
       sb.from('employees').select('id').eq('organization_id', org.id).eq('user_id', user.id),
       isAdmin ? sb.from('organization_members').select('user_id, role').eq('organization_id', org.id).in('role', ['owner', 'admin', 'site_user'])
         : Promise.resolve({ data: [] }),

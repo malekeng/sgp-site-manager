@@ -127,8 +127,9 @@ async function sfFetchFile(key, token) {
   return bytes;
 }
 
-// a signature as saved (signed_at) with its calendar day here
-const sfLocalSigners = signers => (signers || []).map(s => (s.signed_at ? { ...s, signed_local: tadokLocalIso(new Date(s.signed_at)) } : s));
+// a signature as saved (signed_at) with its calendar day in Israel, the same on every device
+const sfIsraelDay = at => new Date(at).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+const sfLocalSigners = signers => (signers || []).map(s => (s.signed_at ? { ...s, signed_local: sfIsraelDay(s.signed_at) } : s));
 
 // the pages of one saved or still-edited form, answers and signatures drawn on
 async function sfFormPages(def, answers, signers, { token, stamp, scale } = {}) {

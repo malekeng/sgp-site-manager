@@ -481,9 +481,9 @@ function greetingByHour() {
     const docItems = [];
     await Promise.all(DOC_SOURCES.map(async src => {
       const [{ data: recs }, { data: docs }] = await Promise.all([
-        db.from(src.table).select(src.cols).eq('site_id', site.id),
-        db.from('documents').select('id, linked_record_id, doc_type, file_name, file_path, extracted')
-          .eq('site_id', site.id).eq('linked_table', src.table),
+        sgpFetchAll(() => db.from(src.table).select(src.cols).eq('site_id', site.id)),
+        sgpFetchAll(() => db.from('documents').select('id, linked_record_id, doc_type, file_name, file_path, extracted')
+          .eq('site_id', site.id).eq('linked_table', src.table)),
       ]);
       const byRec = {};
       (docs || []).forEach(d => { (byRec[d.linked_record_id] ||= []).push(d); });
@@ -499,10 +499,10 @@ function greetingByHour() {
     }));
     docItems.sort((a, b) => a.rank - b.rank).forEach(it => items.push(it));
 
-    const { data: slabs } = await db.from('prestressed_slabs')
+    const { data: slabs } = await sgpFetchAll(() => db.from('prestressed_slabs')
       .select('id, delivery_date, supplier, quantity_m2, delivery_note_number, installed_date')
       .eq('site_id', site.id).is('installed_date', null)
-      .order('delivery_date', { ascending: false });
+      .order('delivery_date', { ascending: false }));
     (slabs || []).forEach(s => {
       const qty = s.quantity_m2 != null ? `${s.quantity_m2} מ\"ר` : '';
       const note = s.delivery_note_number ? `תעודה ${s.delivery_note_number}` : '';
@@ -515,10 +515,10 @@ function greetingByHour() {
     });
 
     const soonThreshold = new Date(); soonThreshold.setDate(soonThreshold.getDate() + 30);
-    const { data: expiring } = await db.from('vendor_submissions')
+    const { data: expiring } = await sgpFetchAll(() => db.from('vendor_submissions')
       .select('id, submission_type, name, valid_until')
       .eq('site_id', site.id).not('valid_until', 'is', null).lte('valid_until', tadokLocalIso(soonThreshold))
-      .order('valid_until', { ascending: true });
+      .order('valid_until', { ascending: true }));
     (expiring || []).forEach(v => {
       const expired = new Date(v.valid_until) < new Date(new Date().toDateString());
       items.push({
@@ -531,10 +531,10 @@ function greetingByHour() {
     const todayIso = tadokLocalIso(new Date());
     // extra-work claims waiting more than 30 days for a decision
     const monthAgo = tadokLocalIso(new Date(Date.now() - 30 * 86400000));
-    const { data: waitingXw } = await db.from('exceptions')
+    const { data: waitingXw } = await sgpFetchAll(() => db.from('exceptions')
       .select('id, description, direction, party_name, claimed_amount, submitted_date')
       .eq('site_id', site.id).in('status', ['הוגש', 'בבדיקה']).lt('submitted_date', monthAgo)
-      .order('submitted_date', { ascending: true });
+      .order('submitted_date', { ascending: true }));
     (waitingXw || []).forEach(x => items.push({
       ico: 'exceptions', dot: 'orange',
       text: `חריג ${x.direction || ''}${x.party_name ? ' מול ' + x.party_name : ''}: "${String(x.description || '').slice(0, 50)}"${x.claimed_amount ? ' (' + fmtNum(x.claimed_amount, 0) + ' ₪)' : ''} — ממתין להחלטה מ-${fmtDate(x.submitted_date)}`,
@@ -542,8 +542,8 @@ function greetingByHour() {
     }));
 
     const [{ data: waiting }, { data: answers }] = await Promise.all([
-      db.from('correspondence').select('id, subject, party, reply_due').eq('site_id', site.id).eq('direction', 'outgoing').lt('reply_due', todayIso),
-      db.from('correspondence').select('reply_to').eq('site_id', site.id).eq('direction', 'incoming').not('reply_to', 'is', null),
+      sgpFetchAll(() => db.from('correspondence').select('id, subject, party, reply_due').eq('site_id', site.id).eq('direction', 'outgoing').lt('reply_due', todayIso)),
+      sgpFetchAll(() => db.from('correspondence').select('reply_to').eq('site_id', site.id).eq('direction', 'incoming').not('reply_to', 'is', null)),
     ]);
     const answered = new Set((answers || []).map(a => a.reply_to));
     (waiting || []).filter(w => !answered.has(w.id)).forEach(w => items.push({
@@ -554,10 +554,10 @@ function greetingByHour() {
 
     // failed checks not fixed yet (a fixed one carries its fix date), and checks still in
     // handling (e.g. waiting for a lab result) — those in orange, so they are not forgotten
-    const { data: failedQc } = await db.from('quality_controls')
+    const { data: failedQc } = await sgpFetchAll(() => db.from('quality_controls')
       .select('id, stage, subject, control_date, result, severity, planned_close_date, closed_date')
       .eq('site_id', site.id).in('result', ['לא תקין', 'בטיפול']).is('closed_date', null)
-      .order('control_date', { ascending: false });
+      .order('control_date', { ascending: false }));
     (failedQc || []).forEach(q => {
       const page = q.stage === 'preliminary' ? 'qc-preliminary.html' : 'qc-inprocess.html';
       const handling = q.result === 'בטיפול';
@@ -571,13 +571,13 @@ function greetingByHour() {
     });
 
     // rebar orders past their delivery date and not fully supplied (or not even sent yet)
-    const { data: lateOrders } = await db.from('rebar_orders').select('id, order_no, name, required_date, status')
-      .eq('site_id', site.id).lt('required_date', todayIso).order('required_date', { ascending: true });
+    const { data: lateOrders } = await sgpFetchAll(() => db.from('rebar_orders').select('id, order_no, name, required_date, status')
+      .eq('site_id', site.id).lt('required_date', todayIso).order('required_date', { ascending: true }));
     const late = (lateOrders || []).filter(o => !['complete', 'closed'].includes(o.status));
     if (late.length) {
       const [{ data: lines }, { data: got }] = await Promise.all([
-        db.from('rebar_order_items').select('id, order_id, qty, unit_kg, total_kg').in('order_id', late.map(o => o.id)),
-        db.from('rebar_receipt_items').select('item_id, qty_received').eq('site_id', site.id),
+        sgpFetchAll(() => db.from('rebar_order_items').select('id, order_id, qty, unit_kg, total_kg').in('order_id', late.map(o => o.id))),
+        sgpFetchAll(() => db.from('rebar_receipt_items').select('item_id, qty_received').eq('site_id', site.id)),
       ]);
       late.forEach(o => {
         const own = (lines || []).filter(l => l.order_id === o.id);

@@ -254,7 +254,8 @@ async function sgpSafetyForms(auth) {
     ed.updatedAt = data[0].updated_at;
   }
 
-  // makes the saved signer list match the form; a slot that stays keeps its link
+  // makes the saved signer list match the form; a slot that stays keeps its link.
+  // Returns the places whose link was replaced because another person is now named there.
   async function syncSigners() {
     const slots = sfSignerSlots(ed.def, ed.answers);
     const { data: existing, error } = await sb.from('safety_form_signers').select(SFM_SIGNER_COLUMNS).eq('form_id', ed.id);
@@ -275,6 +276,7 @@ async function sgpSafetyForms(auth) {
         if (upErr) throw new Error(sfDbError(upErr.message));
       }
     }
+    return changes.add.filter(a => changes.remove.some(r => r.role_key === a.role_key)).map(a => a.role_label);
   }
 
   async function runSave(send) {
@@ -286,7 +288,8 @@ async function sgpSafetyForms(auth) {
     try {
       if (send && sfValidate(ed.def, ed.answers).length) throw new Error('יש שדות שצריך להשלים');
       await save();
-      if (send || ed.status !== 'draft') await syncSigners();
+      let renewed = [];
+      if (send || ed.status !== 'draft') renewed = await syncSigners();
       if (send && ed.status === 'draft') {
         const { data, error } = await sb.from('safety_forms').update({ status: 'waiting', updated_by: user.id, updated_at: new Date().toISOString() })
           .eq('id', ed.id).eq('updated_at', ed.updatedAt).select('updated_at');
@@ -297,6 +300,7 @@ async function sgpSafetyForms(auth) {
       await loadForms();
       if (send) { shut('sfEditorBackdrop'); openDetail(here.id); toast('הטופס נשמר וממתין לחתימות', 'success'); }
       else toast(here.status === 'draft' ? 'הטיוטה נשמרה' : 'הטופס נשמר', 'success');
+      if (renewed.length) toast(`שם החותם השתנה ולכן הקישור הקודם בוטל (${renewed.join(', ')}). שלחו קישור חדש.`);
     } catch (err) {
       showMsg($('sfEditorMsg'), 'שגיאה: ' + err.message, 'error');
     } finally {
@@ -314,6 +318,7 @@ async function sgpSafetyForms(auth) {
     const f = forms.find(x => x.id === id);
     if (!f) return;
     current = f;
+    detailSeq++;
     const def = SF_FORMS[f.form_key];
     const signers = signersOf(f.id);
     const mine = canChange(f);

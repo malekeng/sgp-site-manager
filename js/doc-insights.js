@@ -149,7 +149,7 @@ function sgpConcreteInsights(rec, by, add) {
       const v = rec[key];
       if (v === null || v === undefined || v === '' || said[key] == null) continue;
       if (Math.abs(Number(v) - said[key]) > 0.05) {
-        add('warn', `ברשומה חוזק ${age} יום ${fmtNum(v, 1)} מגפ"ס — בדוח ${lab.lab_no || 'המעבדה'} ${fmtNum(said[key], 1)} מגפ"ס. בדקו מול הדוח.`);
+        add('warn', `ברשומה חוזק ${age} יום ${fmtNum(v, 1)} מגפ"ס — בדוח ${lab.lab_no || 'המעבדה'} מופיע ${fmtNum(said[key], 1)} מגפ"ס. בדקו מול הדוח.`);
       }
     }
   }

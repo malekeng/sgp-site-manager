@@ -57,16 +57,24 @@ function empDownloadLetter({ request, decisions, conditions, me, logoHtml }) {
 }
 
 // everything under the requests the person may see (the database decides which rows come back)
+// The ids travel in the address, so they go 100 at a time, and each answer is read page by page: a missing
+// condition would show an approval as unconditional.
 async function empLoadDetails(ids) {
-  if (!ids.length) return { decisions: [], conditions: [], files: [] };
-  const [d, c, f] = await Promise.all([
-    sb.from('employee_decisions').select('*').in('request_id', ids),
-    sb.from('employee_conditions').select('*').in('request_id', ids),
-    sb.from('employee_request_files').select('id, request_id, kind, name, uploaded_at').in('request_id', ids).order('uploaded_at'),
-  ]);
-  const error = d.error || c.error || f.error;
-  if (error) throw error;
-  return { decisions: d.data || [], conditions: c.data || [], files: f.data || [] };
+  const out = { decisions: [], conditions: [], files: [] };
+  for (let i = 0; i < ids.length; i += 100) {
+    const part = ids.slice(i, i + 100);
+    const [d, c, f] = await Promise.all([
+      sgpFetchAll(() => sb.from('employee_decisions').select('*').in('request_id', part)),
+      sgpFetchAll(() => sb.from('employee_conditions').select('*').in('request_id', part)),
+      sgpFetchAll(() => sb.from('employee_request_files').select('id, request_id, kind, name, uploaded_at').in('request_id', part).order('uploaded_at')),
+    ]);
+    const error = d.error || c.error || f.error;
+    if (error) throw error;
+    out.decisions.push(...d.data);
+    out.conditions.push(...c.data);
+    out.files.push(...f.data);
+  }
+  return out;
 }
 
 const EMP_STAGE = { pm: 'מנהל/ת הפרויקט', company: 'הנהלת החברה' };
