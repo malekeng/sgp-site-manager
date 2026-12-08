@@ -1,7 +1,8 @@
 // ===== safety.html, tab "טפסי בטיחות": the library, guided filling, the saved forms, signing, the PDF ====
 // Definitions: js/safety-forms-defs.js. Rules: js/safety-forms-core.js. Drawing: js/safety-forms-render.js.
-// Signatures are written only by the database function safety_form_sign (or by the signer's link, sign-form.html);
-// the table itself refuses a member's own write.
+// Saving goes through safety_form_save (answers, signers and status in one step). A form is shown from one snapshot
+// (safety_form_view) and signed with that snapshot's fingerprint, so only what was on the screen gets signed
+// (safety_form_sign_shown, or the signer's link, sign-form.html). The table itself refuses a member's own signature.
 
 function sfDbError(message) {
   const m = String(message || '');
@@ -13,11 +14,15 @@ function sfDbError(message) {
     safety_not_found: 'הטופס לא נמצא, או שאין הרשאה',
     safety_signature: 'החתימה לא נקלטה, נסו שוב',
     safety_status: 'לא ניתן לשנות כך את מצב הטופס',
+    safety_changed: 'הטופס השתנה מאז שהוצג. הוא נטען מחדש — בדקו אותו וחתמו שוב.',
+    safety_stale: 'הטופס עודכן בינתיים על ידי משתמש אחר. סגרו, פתחו אותו מחדש ונסו שוב.',
   };
   return known[m] || m;
 }
 
 const SFM_SIGNER_COLUMNS = 'id, form_id, site_id, role_key, role_label, signer_name, position, signature, signed_at, signed_via, captured_by, created_at';
+// the list leaves out stamp_data (a picture); an opened form gets its stamp with its snapshot
+const SFM_FORM_COLUMNS = 'id, site_id, form_key, template_version, title, status, answers, created_by, created_at, updated_at';
 
 async function sgpSafetyForms(auth) {
   const { user, profile, site, org } = auth;
@@ -26,7 +31,7 @@ async function sgpSafetyForms(auth) {
   let forms = [], signersByForm = {}, members = [], orgDetails = { name: org && org.name }, stamp = '';
   const signersOf = id => signersByForm[id] || [];
   const canChange = f => canChangeRecord(f, window.sgpWho);
-  const hasSignature = f => signersOf(f.id).some(s => s.signed_at);
+  const hasSignature = f => (f.signers || signersOf(f.id)).some(s => s.signed_at);
   const canDelete = f => (hasSignature(f) ? ['owner', 'admin'].includes(window.sgpWho && window.sgpWho.role) : canChange(f));
   const open = id => $(id).classList.add('open');
   const shut = id => $(id).classList.remove('open');
@@ -82,7 +87,7 @@ async function sgpSafetyForms(auth) {
 
   async function loadForms() {
     const [{ data, error }, { data: signers, error: sErr }] = await Promise.all([
-      sb.from('safety_forms').select('*').eq('site_id', site.id).order('updated_at', { ascending: false }),
+      sb.from('safety_forms').select(SFM_FORM_COLUMNS).eq('site_id', site.id).order('updated_at', { ascending: false }),
       sb.from('safety_form_signers').select(SFM_SIGNER_COLUMNS).eq('site_id', site.id).order('position'),
     ]);
     if (error || sErr) {
@@ -236,47 +241,16 @@ async function sgpSafetyForms(auth) {
   });
   $('sfEditorClose').addEventListener('click', () => { if (!ed || !ed.saving) shut('sfEditorBackdrop'); });
 
-  // saves the answers; a saved form is only replaced in the version that was opened
-  async function save() {
-    const stampNow = new Date().toISOString();
-    const row = { answers: clean(ed.answers), updated_by: user.id, updated_at: stampNow };
-    if (!ed.id) {
-      const { data, error } = await sb.from('safety_forms')
-        .insert({ ...row, site_id: site.id, form_key: ed.def.key, template_version: SF_VERSION, title: ed.def.title, status: 'draft' })
-        .select('id, updated_at').single();
-      if (error) throw new Error(sfDbError(error.message));
-      ed.id = data.id; ed.updatedAt = data.updated_at; ed.status = 'draft';
-      return;
-    }
-    const { data, error } = await sb.from('safety_forms').update(row).eq('id', ed.id).eq('updated_at', ed.updatedAt).select('updated_at');
+  // the answers, the signer list and the status are saved by one database call, over the version that was opened.
+  // 'renewed' names the places whose link was replaced because another person is now named there.
+  async function save(send) {
+    const { data, error } = await sb.rpc('safety_form_save', {
+      p_form: ed.id, p_site: site.id, p_form_key: ed.def.key, p_version: SF_VERSION, p_title: ed.def.title,
+      p_answers: clean(ed.answers), p_slots: sfSignerSlots(ed.def, ed.answers), p_send: send, p_expected: ed.updatedAt,
+    });
     if (error) throw new Error(sfDbError(error.message));
-    if (!data || !data.length) throw new Error('הטופס עודכן בינתיים על ידי משתמש אחר. סגרו, פתחו אותו מחדש ונסו שוב.');
-    ed.updatedAt = data[0].updated_at;
-  }
-
-  // makes the saved signer list match the form; a slot that stays keeps its link.
-  // Returns the places whose link was replaced because another person is now named there.
-  async function syncSigners() {
-    const slots = sfSignerSlots(ed.def, ed.answers);
-    const { data: existing, error } = await sb.from('safety_form_signers').select(SFM_SIGNER_COLUMNS).eq('form_id', ed.id);
-    if (error) throw new Error(error.message);
-    const changes = sfSignerChanges(existing, slots);
-    for (const s of changes.remove) {
-      const { error: delErr } = await sb.from('safety_form_signers').delete().eq('id', s.id);
-      if (delErr) throw new Error(sfDbError(delErr.message));
-    }
-    if (changes.add.length) {
-      const { error: addErr } = await sb.from('safety_form_signers').insert(changes.add.map(s => ({ ...s, form_id: ed.id, site_id: site.id })));
-      if (addErr) throw new Error(sfDbError(addErr.message));
-    }
-    for (const kept of (existing || []).filter(x => !changes.remove.includes(x))) {
-      const want = slots.find(s => s.role_key === kept.role_key);
-      if (want && (kept.signer_name || null) !== want.signer_name) {
-        const { error: upErr } = await sb.from('safety_form_signers').update({ signer_name: want.signer_name, position: want.position }).eq('id', kept.id);
-        if (upErr) throw new Error(sfDbError(upErr.message));
-      }
-    }
-    return changes.add.filter(a => changes.remove.some(r => r.role_key === a.role_key)).map(a => a.role_label);
+    ed.id = data.id; ed.updatedAt = data.updated_at; ed.status = data.status;
+    return data;
   }
 
   async function runSave(send) {
@@ -287,16 +261,8 @@ async function sgpSafetyForms(auth) {
     hideMsg($('sfEditorMsg'));
     try {
       if (send && sfValidate(ed.def, ed.answers).length) throw new Error('יש שדות שצריך להשלים');
-      await save();
-      let renewed = [];
-      if (send || ed.status !== 'draft') renewed = await syncSigners();
-      if (send && ed.status === 'draft') {
-        const { data, error } = await sb.from('safety_forms').update({ status: 'waiting', updated_by: user.id, updated_at: new Date().toISOString() })
-          .eq('id', ed.id).eq('updated_at', ed.updatedAt).select('updated_at');
-        if (error) throw new Error(sfDbError(error.message));
-        if (!data || !data.length) throw new Error('הטופס עודכן בינתיים על ידי משתמש אחר. סגרו, פתחו אותו מחדש ונסו שוב.');
-        ed.status = 'waiting'; ed.updatedAt = data[0].updated_at;
-      }
+      const data = await save(send);
+      const renewed = data.renewed || [];
       await loadForms();
       if (send) { shut('sfEditorBackdrop'); openDetail(here.id); toast('הטופס נשמר וממתין לחתימות', 'success'); }
       else toast(here.status === 'draft' ? 'הטיוטה נשמרה' : 'הטופס נשמר', 'success');
@@ -313,14 +279,17 @@ async function sgpSafetyForms(auth) {
   $('sfSend').addEventListener('click', () => runSave(true));
 
   // ---------------------------------------------------------------- one saved form
-  let current = null, detailSeq = 0;
+  // `current` is the opened form's snapshot: the form, its signers, its stamp and the fingerprint of them all
+  let current = null, detailSeq = 0, openSeq = 0;
   async function openDetail(id) {
-    const f = forms.find(x => x.id === id);
-    if (!f) return;
-    current = f;
     detailSeq++;
+    const seq = ++openSeq;
+    const { data, error } = await sb.rpc('safety_form_view', { p_form: id });
+    if (seq !== openSeq) return;
+    if (error || !data) { toast(error ? 'טעינת הטופס נכשלה: ' + sfDbError(error.message) : sfDbError('safety_not_found'), 'error'); return; }
+    const f = current = { ...data.form, signers: data.signers, stamp: data.stamp, rev: data.rev };
     const def = SF_FORMS[f.form_key];
-    const signers = signersOf(f.id);
+    const signers = f.signers;
     const mine = canChange(f);
     $('sfDetailTitle').textContent = f.title;
     $('sfDetailStatus').textContent = `${sfStatusText(f, signers)} · עודכן ${fmtDate(f.updated_at || f.created_at)}`;
@@ -336,11 +305,11 @@ async function sgpSafetyForms(auth) {
     $('sfDetailPages').replaceChildren();
     open('sfDetailBackdrop');
   }
-  $('sfDetailClose').addEventListener('click', () => shut('sfDetailBackdrop'));
+  $('sfDetailClose').addEventListener('click', () => { openSeq++; shut('sfDetailBackdrop'); });
 
   async function currentPages(scale) {
     const f = current;
-    return sfFormPages(SF_FORMS[f.form_key], f.answers, signersOf(f.id), { stamp, scale });
+    return sfFormPages(SF_FORMS[f.form_key], f.answers, f.signers, { stamp: f.stamp, scale });
   }
   $('sfShow').addEventListener('click', async () => {
     const seq = ++detailSeq;
@@ -383,8 +352,8 @@ async function sgpSafetyForms(auth) {
   $('sfSigners').addEventListener('click', async e => {
     const s = e.target.closest('[data-sign]');
     if (s) {
-      const slot = signersOf(current.id).find(x => x.id === s.dataset.sign);
-      signing = { slot, formId: current.id };
+      const slot = current.signers.find(x => x.id === s.dataset.sign);
+      signing = { slot, formId: current.id, rev: current.rev };
       $('sfSignTitle').textContent = `חתימה: ${slot.role_label}${slot.signer_name ? ' — ' + slot.signer_name : ''}`;
       hideMsg($('sfSignMsg'));
       open('sfSignBackdrop');
@@ -394,7 +363,7 @@ async function sgpSafetyForms(auth) {
     }
     const l = e.target.closest('[data-link]');
     if (!l) return;
-    const formId = current.id, slot = signersOf(formId).find(x => x.id === l.dataset.link);
+    const formId = current.id, slot = current.signers.find(x => x.id === l.dataset.link);
     const { data, error } = await sb.rpc('safety_form_tokens', { p_form: formId });
     if (error) { toast('שגיאה בקבלת הקישור: ' + error.message, 'error'); return; }
     const row = (data || []).find(x => x.signer_id === slot.id);
@@ -413,12 +382,15 @@ async function sgpSafetyForms(auth) {
     const btn = e.currentTarget, what = signing;
     if (!what || pad.isEmpty()) { showMsg($('sfSignMsg'), 'צריך לחתום בתוך המסגרת', 'error'); return; }
     btn.disabled = true;
-    const { error } = await sb.rpc('safety_form_sign', { p_signer: what.slot.id, p_signature: pad.toDataURL() });
+    const { error } = await sb.rpc('safety_form_sign_shown', { p_signer: what.slot.id, p_signature: pad.toDataURL(), p_rev: what.rev });
     btn.disabled = false;
-    if (error) { showMsg($('sfSignMsg'), sfDbError(error.message), 'error'); return; }
+    // the screen is out of date: close the pad and show the form as it is now
+    const outdated = error && ['safety_changed', 'safety_not_found', 'safety_already_signed', 'safety_not_waiting'].includes(error.message);
+    if (error && !outdated) { showMsg($('sfSignMsg'), sfDbError(error.message), 'error'); return; }
     pad.clear();
     shut('sfSignBackdrop');
-    toast('החתימה נשמרה', 'success');
+    if (error) toast(sfDbError(error.message), 'error');
+    else toast('החתימה נשמרה', 'success');
     await loadForms();
     if (current && current.id === what.formId) openDetail(what.formId);
   });

@@ -97,6 +97,23 @@ function exportStampFile(dataUrl) {
   return m ? { path: `קבצים/חותמת החברה.${m[1] === 'png' ? 'png' : 'jpg'}`, base64: m[2] } : null;
 }
 
+// the stamp a safety form kept at its first signature, as a picture file; the same stamp is written once
+function exportFormStamps(table, rows, used) {
+  if (table !== 'safety_forms') return { rows, files: [] };
+  const files = [], stamps = new Map();
+  const out = rows.map(r => {
+    const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(String(r.stamp_data || ''));
+    if (!m) return r;
+    if (!stamps.has(r.stamp_data)) {
+      const path = exportUniquePath('קבצים/טפסי בטיחות', `חותמת בטופס ${String(r.id).slice(0, 8)}.${m[1] === 'png' ? 'png' : 'jpg'}`, used);
+      stamps.set(r.stamp_data, path);
+      files.push({ path, base64: m[2] });
+    }
+    return { ...r, stamp_data: stamps.get(r.stamp_data) };
+  });
+  return { rows: out, files };
+}
+
 function exportUniquePath(folder, name, used) {
   const dot = name.lastIndexOf('.');
   let path = `${folder}/${name}`;
@@ -246,8 +263,9 @@ async function companyExport(org, onProgress = () => {}) {
       ? await exportFetchAll((a, b) => sb.from(t.table).select(t.columns || '*').in('site_id', siteIds).order('id').range(a, b))
       : [];
     const sig = exportSignatureFiles(t.table, fetched, siteName, used);
-    const rows = sig.rows;
-    pictureFiles.push(...sig.files);
+    const stamped = exportFormStamps(t.table, sig.rows, used);
+    const rows = stamped.rows;
+    pictureFiles.push(...sig.files, ...stamped.files);
     recordFiles.push(...exportRecordFiles(t.table, rows));
     addSheet(t.label, rows);
     counts.push([t.label, rows.length]);

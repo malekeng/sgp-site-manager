@@ -55,7 +55,7 @@
   const linkOnly = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY,
     { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'tadok-sign-link' } });
 
-  const messages = { safety_already_signed: 'המקום הזה כבר נחתם', safety_not_waiting: 'הטופס עדיין לא נשלח לחתימה', safety_not_found: 'הקישור אינו תקף', safety_signature: 'החתימה לא נקלטה, נסו שוב' };
+  const messages = { safety_already_signed: 'המקום הזה כבר נחתם', safety_not_waiting: 'הטופס עדיין לא נשלח לחתימה', safety_not_found: 'הקישור אינו תקף', safety_signature: 'החתימה לא נקלטה, נסו שוב', safety_changed: 'הטופס השתנה מאז שהוצג. הוא נטען מחדש — בדקו אותו וחתמו שוב.' };
 
   async function load() {
     if (!/^[0-9a-f]{64}$/.test(token)) return fail('הקישור אינו תקף');
@@ -78,7 +78,7 @@
     await drawPages();
   }
 
-  const render = scale => sfFormPages(def, data.form.answers, data.signers, { token, scale });
+  const render = scale => sfFormPages(def, data.form.answers, data.signers, { token, stamp: data.stamp, scale });
 
   async function drawPages() {
     const seq = ++drawn, host = $('sfsPages');
@@ -98,8 +98,15 @@
     if (!pad || pad.isEmpty()) { msg.textContent = 'צריך לחתום בתוך המסגרת'; msg.className = 'msg show error'; return; }
     if (!$('sfsPages').querySelector('canvas')) { msg.textContent = 'המתינו שהטופס יוצג לפני החתימה'; msg.className = 'msg show error'; return; }
     btn.disabled = true;
-    const { error } = await linkOnly.rpc('safety_form_link_sign', { p_token: token, p_signature: pad.toDataURL() });
+    // the fingerprint of what is on the screen goes along: a form changed in the meantime is not signed
+    const { error } = await linkOnly.rpc('safety_form_link_sign_shown', { p_token: token, p_signature: pad.toDataURL(), p_rev: data.rev });
     btn.disabled = false;
+    if (error && error.message === 'safety_changed') {
+      pad.clear();
+      await load();
+      msg.textContent = messages.safety_changed; msg.className = 'msg show error';
+      return;
+    }
     if (error && error.message !== 'safety_already_signed') { msg.textContent = messages[error.message] || ('השמירה נכשלה: ' + error.message); msg.className = 'msg show error'; return; }
     await load();
     window.scrollTo(0, 0);

@@ -138,16 +138,16 @@
     requestAnimationFrame(() => pad.fit());
   }
 
-  async function saveVacation() {
+  function vacationValues() {
     const { start, end, body } = vac.elements;
     if (!start.value || !end.value || end.value < start.value) throw { message: 'emp_dates' };
-    const { data, error } = await sb.rpc('emp_save_draft', {
-      p_id: editing ? editing.id : null, p_employee: me.employee_id, p_kind: 'vacation',
-      p_start: start.value, p_end: end.value, p_body: body.value.trim(),
-    });
+    return { p_id: editing ? editing.id : null, p_employee: me.employee_id, p_start: start.value, p_end: end.value, p_body: body.value.trim() };
+  }
+
+  async function saveVacation() {
+    const { data, error } = await sb.rpc('emp_save_draft', { ...vacationValues(), p_kind: 'vacation' });
     if (error) throw error;
     editing = { id: data, status: 'draft' };
-    return data;
   }
 
   async function runVacation(send) {
@@ -162,12 +162,13 @@
     }
     busy = true;
     try {
-      const id = await saveVacation();
       if (send) {
-        const { data, error } = await sb.rpc('emp_submit', { p_id: id, p_signature: pad.toDataURL() });
+        // saved and signed in one step, so what is signed is what is on this screen
+        const { data, error } = await sb.rpc('emp_send_vacation', { ...vacationValues(), p_signature: pad.toDataURL() });
         if (error) throw error;
-        toast(data === 'recorded' ? 'הבקשה נרשמה' : 'הבקשה נשלחה לאישור', 'success');
+        toast(data.status === 'recorded' ? 'הבקשה נרשמה' : 'הבקשה נשלחה לאישור', 'success');
       } else {
+        await saveVacation();
         toast('הטיוטה נשמרה', 'success');
       }
       $('vacationBackdrop').classList.remove('open');
